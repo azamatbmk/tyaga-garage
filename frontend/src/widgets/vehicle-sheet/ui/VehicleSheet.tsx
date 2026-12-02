@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ArrowUpRight,
   CheckCheck,
@@ -6,6 +7,7 @@ import {
   MapPin,
   ShieldCheck,
   Timer,
+  Wrench,
   X,
 } from "lucide-react";
 import {
@@ -27,9 +29,13 @@ export function VehicleSheet({
   pending,
   drivers,
   today,
+  editor,
   onClose,
   onAssign,
   onFinishService,
+  onStartService,
+  startingService,
+  onRequest,
   onChangeDriver,
 }: {
   vehicle: Vehicle | null;
@@ -37,9 +43,13 @@ export function VehicleSheet({
   pending: RequestItem[];
   drivers?: Driver[];
   today?: string;
+  editor?: ReactNode;
   onClose: () => void;
   onAssign: (request: RequestItem, preferred: string) => void;
   onFinishService: (vehicle: Vehicle) => void;
+  onStartService?: (vehicle: Vehicle) => void;
+  startingService?: boolean;
+  onRequest?: boolean;
   onChangeDriver?: (vehicleId: string, driverId: string) => void;
 }) {
   const vehicleJobs = jobs.filter((job) => job.vehicle === vehicle?.id);
@@ -144,6 +154,7 @@ export function VehicleSheet({
                   : ""}
               </p>
             )}
+            {editor}
             <h3>Задачи</h3>
             {vehicleJobs.map((job) => (
               <div className={styles.job} key={job.id}>
@@ -180,6 +191,20 @@ export function VehicleSheet({
                     <ArrowUpRight size={17} />
                   </button>
                 ))}
+            {vehicle.status === "ready" && onStartService && !onRequest && (
+              <button
+                className={`${ui.secondaryButton} ${ui.wide}`}
+                disabled={startingService}
+                onClick={() => onStartService(vehicle)}
+              >
+                <Wrench size={18} />
+                Отправить на обслуживание
+              </button>
+            )}
+            {vehicle.status !== "service" &&
+              (vehicle.status === "working" || vehicle.status === "reserved" || onRequest) && (
+                <p className={ui.muted}>Снимите технику с заявки, чтобы отправить на обслуживание.</p>
+              )}
             {vehicle.status === "service" && (
               <div className={styles.serviceBox}>
                 <h3>Завершение обслуживания</h3>

@@ -6,11 +6,13 @@ import { expiringDocuments, filterSnapshotByBranch, useGarage } from "@/entities
 import { pendingRequests } from "@/entities/request";
 import { countByStatus, type Status } from "@/entities/vehicle";
 import { AddVehicleDialog, useAddVehicle } from "@/features/add-vehicle";
+import { EditVehicleForm } from "@/features/edit-vehicle";
 import { useAssignDriver } from "@/features/assign-driver";
 import { AssignRequestDialog, useAssignRequest } from "@/features/assign-request";
 import { CreateRequestDialog, useCreateRequest } from "@/features/create-request";
 import { ExportGarageButton } from "@/features/export-garage";
 import { useFinishService } from "@/features/finish-service";
+import { useStartService } from "@/features/start-service";
 import { useIssueWaybill, WaybillFormDialog } from "@/features/issue-waybill";
 import { PrintWaybillDialog, usePrintWaybill } from "@/features/print-waybill";
 import { ChangePasswordButton, StaffBoard } from "@/features/manage-staff";
@@ -53,6 +55,7 @@ export function GaragePage() {
   const create = useCreateRequest();
   const addVehicle = useAddVehicle();
   const finish = useFinishService();
+  const startService = useStartService();
   const drivers = useAssignDriver();
   const print = usePrintWaybill();
   const waybillForm = useIssueWaybill();
@@ -326,9 +329,26 @@ export function GaragePage() {
         pending={pending}
         drivers={view.drivers}
         today={snapshot.date}
+        editor={
+          activeVehicle ? (
+            <EditVehicleForm
+              key={`${activeVehicle.id}:${activeVehicle.driverId}`}
+              vehicle={activeVehicle}
+              driver={view.drivers.find((item) => item.id === activeVehicle.driverId) ?? null}
+              branches={view.branches}
+              canChangeBranch={
+                activeVehicle.status === "ready" &&
+                !view.requests.some((item) => item.assigned === activeVehicle.id)
+              }
+            />
+          ) : null
+        }
         onClose={() => setSelected(null)}
         onAssign={startAssign}
         onFinishService={finish.complete}
+        onStartService={startService.start}
+        startingService={startService.pending}
+        onRequest={view.requests.some((item) => item.assigned === activeVehicle?.id)}
         onChangeDriver={drivers.changeDriver}
       />
       {assign.request && (

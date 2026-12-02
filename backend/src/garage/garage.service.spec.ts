@@ -119,6 +119,40 @@ describe('GarageService', () => {
     expect(snapshot.fleet.find((item) => item.id === '06')?.status).toBe('ready');
   });
 
+  it('sends a free vehicle to service and rejects one that is out or already there', async () => {
+    await expect(service.startService('01', asActor('u-mechanic'))).rejects.toThrow(/диспетчер/);
+    await expect(service.finishService('06', asActor('u-mechanic'))).rejects.toThrow(/диспетчер/);
+    service.loadSeed({
+      jobs: [
+        {
+          id: 1,
+          vehicle: '01',
+          title: 'Выезд',
+          location: 'База',
+          start: 8,
+          end: 12,
+          tone: 'lime',
+        },
+      ],
+    });
+    const sent = await service.startService('01', TU);
+    expect(sent.fleet.find((item) => item.id === '01')?.status).toBe('service');
+    expect(sent.jobs.some((item) => item.vehicle === '01')).toBe(false);
+    expect(sent.events[0]?.title).toBe('Тест Экскаватор: на обслуживании');
+    await expect(service.startService('01', TU)).rejects.toThrow(/уже на обслуживании/);
+
+    await service.assignRequest(1049, '05', TU);
+    await expect(service.startService('05', TU)).rejects.toThrow(/снимите/);
+    await expect(service.startService('01', asActor('u-dispatcher-prav'))).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    service.loadSeed({
+      fleet: TEST_FLEET.map((item) => (item.id === '11' ? { ...item, status: 'working' } : item)),
+    });
+    await expect(service.startService('11', TU)).rejects.toThrow(/снимите/);
+  });
+
   it('reassigns a driver on a vehicle', async () => {
     const snapshot = await service.assignDriver('01', { driverId: 'd02' }, TU);
     const vehicle = snapshot.fleet.find((item) => item.id === '01');
@@ -397,5 +431,110 @@ describe('GarageService', () => {
     await service.resetStaffPassword(created.id, 'another-pass', chief);
     expect(await service.actorBySession(colleagueSession)).toBeNull();
     expect(await service.actorBySession(await service.openSession('Ирина Гогаева', 'another-pass'))).toBeTruthy();
+  });
+
+  it('updates the vehicle card and the shared driver documents', async () => {
+    const snapshot = await service.updateVehicle(
+      '01',
+      {
+        plate: 'а 100 аа · 15',
+        branchId: 'b-vlad',
+        inspectionExpiresAt: '2029-05-01',
+        licenseExpiresAt: '2029-06-01',
+        medicalExamExpiresAt: '2029-07-01',
+        snils: '11223344595',
+      },
+      TU,
+    );
+    expect(snapshot.fleet.find((item) => item.id === '01')).toMatchObject({
+      plate: 'А 100 АА · 15',
+      branchId: 'b-vlad',
+      inspectionExpiresAt: '2029-05-01',
+    });
+    expect(snapshot.drivers.find((item) => item.id === 'd01')).toMatchObject({
+      licenseExpiresAt: '2029-06-01',
+      medicalExamExpiresAt: '2029-07-01',
+      snils: '112-233-445 95',
+    });
+    expect(snapshot.fleet.find((item) => item.id === '05')?.driverId).toBe('d01');
+    expect(snapshot.waybills.find((item) => item.id === 'w-01')).toMatchObject({
+      vehiclePlate: 'А 001 АА · 15',
+      snils: '000-000-000 00',
+    });
+  });
+
+  it('rejects a bad vehicle card and a branch move while the vehicle is assigned', async () => {
+    const card = {
+      plate: 'А 001 АА · 15',
+      branchId: 'b-vlad',
+      inspectionExpiresAt: '2028-01-01',
+      licenseExpiresAt: '2028-01-01',
+      medicalExamExpiresAt: '2028-01-01',
+      snils: '000-000-000 00',
+    };
+    await expect(service.updateVehicle('01', card, asActor('u-mechanic'))).rejects.toThrow(/диспетчер/);
+    await expect(service.updateVehicle('01', card, asActor('u-dispatcher-prav'))).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      service.updateVehicle('01', { ...card, plate: 'Е 005 ЕЕ · 15' }, TU),
+    ).rejects.toThrow(/госномером/);
+    await expect(
+      service.updateVehicle('01', { ...card, inspectionExpiresAt: '2026-02-31' }, TU),
+    ).rejects.toThrow(/техосмотра/);
+    await expect(service.updateVehicle('01', { ...card, snils: '123' }, TU)).rejects.toThrow(/СНИЛС/);
+
+    await service.assignRequest(1049, '05', TU);
+    await expect(
+      service.updateVehicle(
+        '05',
+        {
+          plate: 'Е 005 ЕЕ · 15',
+          branchId: 'b-prav',
+          inspectionExpiresAt: '2028-01-01',
+          licenseExpiresAt: '2028-01-01',
+          medicalExamExpiresAt: '2028-01-01',
+          snils: '000-000-000 00',
+        },
+        TU,
+      ),
+    ).rejects.toThrow(/снимите/);
+
+    service.loadSeed({
+      fleet: TEST_FLEET.map((item) => (item.id === '11' ? { ...item, status: 'working' } : item)),
+    });
+    await expect(
+      service.updateVehicle(
+        '11',
+        {
+          plate: 'О 011 ОО · 15',
+          branchId: 'b-prav',
+          inspectionExpiresAt: '2028-01-01',
+          licenseExpiresAt: '2028-01-01',
+          medicalExamExpiresAt: '2028-01-01',
+          snils: '000-000-000 01',
+        },
+        TU,
+      ),
+    ).rejects.toThrow(/снимите/);
+    service.loadSeed({ fleet: TEST_FLEET });
+
+    const moved = await service.updateVehicle(
+      '11',
+      {
+        plate: 'О 011 ОО · 15',
+        branchId: 'b-prav',
+        inspectionExpiresAt: '2028-03-01',
+        licenseExpiresAt: '2028-04-01',
+        medicalExamExpiresAt: '2028-05-01',
+        snils: '00000000001',
+      },
+      TU,
+    );
+    expect(moved.fleet.find((item) => item.id === '11')).toMatchObject({
+      branchId: 'b-prav',
+      inspectionExpiresAt: '2028-03-01',
+    });
+    expect(moved.drivers.find((item) => item.id === 'd02')?.snils).toBe('000-000-000 01');
   });
 });

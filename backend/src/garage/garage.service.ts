@@ -11,7 +11,8 @@ import {
 import { AssignDriverDto } from './dto/assign-driver.dto.js';
 import { CreateRequestDto } from './dto/create-request.dto.js';
 import { CreateVehicleDto } from './dto/create-vehicle.dto.js';
-import { isIsoDate, waybillDocumentProblem } from './documents.js';
+import { UpdateVehicleDto } from './dto/update-vehicle.dto.js';
+import { isIsoDate, normalizeSnils, waybillDocumentProblem } from './documents.js';
 import { CreateWaybillDto } from './dto/create-waybill.dto.js';
 import { UpdateWaybillDto } from './dto/update-waybill.dto.js';
 import {
@@ -609,6 +610,43 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     return await this.commit(actor);
   }
 
+  async startService(vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+      return await this.startServiceBody(vehicleId, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async startServiceBody(vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
+    const vehicle = this.fleet.find((item) => item.id === vehicleId);
+    if (!vehicle) {
+      throw new NotFoundException('Техника не найдена');
+    }
+    this.assertFleetEditor(actor);
+    this.assertScope(actor, vehicle.branchId);
+    if (vehicle.status === 'service') {
+      throw new BadRequestException('Эта техника уже на обслуживании');
+    }
+    if (vehicle.status !== 'ready' || this.requests.some((item) => item.assigned === vehicle.id)) {
+      throw new BadRequestException('Сначала снимите технику с заявок');
+    }
+
+    this.fleet = this.fleet.map((item) =>
+      item.id === vehicle.id ? { ...item, status: 'service' } : item,
+    );
+    this.jobs = this.jobs.filter((item) => item.vehicle !== vehicle.id);
+    this.record(
+      actor,
+      `${vehicle.name}: на обслуживании`,
+      'Выезды закрыты до возврата в парк',
+      'ready',
+      vehicle.branchId,
+    );
+    return await this.commit(actor);
+  }
+
   async finishService(vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
     const release = await this.acquireWrite();
     try {
@@ -623,6 +661,7 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     if (!vehicle) {
       throw new NotFoundException('Техника не найдена');
     }
+    this.assertFleetEditor(actor);
     this.assertScope(actor, vehicle.branchId);
     if (vehicle.status !== 'service') {
       throw new BadRequestException('Эта техника не находится на обслуживании');
@@ -695,6 +734,98 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
       actor,
       `В парк добавлена ${vehicle.name}`,
       `${vehicle.plate} · ${vehicle.category} · ${vehicle.driver}`,
+      'ready',
+      dto.branchId,
+    );
+    return await this.commit(actor);
+  }
+
+  async updateVehicle(
+    vehicleId: string,
+    dto: UpdateVehicleDto,
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+      return await this.updateVehicleBody(vehicleId, dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async updateVehicleBody(
+    vehicleId: string,
+    dto: UpdateVehicleDto,
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
+    const vehicle = this.fleet.find((item) => item.id === vehicleId);
+    if (!vehicle) {
+      throw new NotFoundException('Техника не найдена');
+    }
+    this.assertFleetEditor(actor);
+    this.assertScope(actor, vehicle.branchId);
+
+    const plate = dto.plate.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (plate.length < 3) {
+      throw new BadRequestException('Укажите госномер');
+    }
+    const plateTaken = this.fleet.some((item) => {
+      if (item.id === vehicle.id) return false;
+      return item.plate.trim().replace(/\s+/g, ' ').toUpperCase() === plate;
+    });
+    if (plateTaken) {
+      throw new BadRequestException('Техника с таким госномером уже есть в парке');
+    }
+    if (!isIsoDate(dto.inspectionExpiresAt)) {
+      throw new BadRequestException('Некорректная дата техосмотра');
+    }
+    if (!isIsoDate(dto.licenseExpiresAt) || !isIsoDate(dto.medicalExamExpiresAt)) {
+      throw new BadRequestException('Некорректная дата прав или медосмотра');
+    }
+    const snils = normalizeSnils(dto.snils);
+    if (!snils) {
+      throw new BadRequestException('СНИЛС должен содержать 11 цифр');
+    }
+
+    const driver = this.drivers.find((item) => item.id === vehicle.driverId);
+    if (!driver) {
+      throw new BadRequestException('У техники нет водителя');
+    }
+
+    if (!this.branches.some((item) => item.id === dto.branchId)) {
+      throw new BadRequestException('Неизвестный филиал');
+    }
+    if (dto.branchId !== vehicle.branchId) {
+      this.assertScope(actor, dto.branchId);
+      if (vehicle.status !== 'ready' || this.requests.some((item) => item.assigned === vehicle.id)) {
+        throw new BadRequestException('Сначала снимите технику с заявок');
+      }
+    }
+
+    this.fleet = this.fleet.map((item) =>
+      item.id === vehicle.id
+        ? {
+            ...item,
+            plate,
+            branchId: dto.branchId,
+            inspectionExpiresAt: dto.inspectionExpiresAt,
+          }
+        : item,
+    );
+    this.drivers = this.drivers.map((item) =>
+      item.id === driver.id
+        ? {
+            ...item,
+            licenseExpiresAt: dto.licenseExpiresAt,
+            medicalExamExpiresAt: dto.medicalExamExpiresAt,
+            snils,
+          }
+        : item,
+    );
+    this.record(
+      actor,
+      `${vehicle.name}: обновлена карточка`,
+      `${plate} · ${driver.fullName}`,
       'ready',
       dto.branchId,
     );
@@ -979,6 +1110,11 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     if (homes.size > 0 && !homes.has(branchId)) {
       throw new BadRequestException('Водитель закреплён за другим филиалом');
     }
+  }
+
+  private assertFleetEditor(actor: Actor) {
+    if (actor.role === 'dispatcher' || isTransportUnitRole(actor.role)) return;
+    throw new ForbiddenException('Технику правит диспетчер');
   }
 
   private assertScope(actor: Actor, branchId: string) {

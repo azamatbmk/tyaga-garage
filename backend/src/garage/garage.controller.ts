@@ -14,6 +14,7 @@ import { AssignRequestDto } from './dto/assign-request.dto.js';
 import { CreateRequestDto } from './dto/create-request.dto.js';
 import { CreateVehicleDto } from './dto/create-vehicle.dto.js';
 import { CreateWaybillDto } from './dto/create-waybill.dto.js';
+import { UpdateVehicleDto } from './dto/update-vehicle.dto.js';
 import { UpdateWaybillDto } from './dto/update-waybill.dto.js';
 import type { Actor } from './actor.js';
 import { GarageService } from './garage.service.js';
@@ -58,6 +59,15 @@ export class GarageController {
     return this.garage.createVehicle(dto, actor);
   }
 
+  @Patch('fleet/:id')
+  updateVehicle(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() dto: UpdateVehicleDto,
+  ) {
+    return this.garage.updateVehicle(id, dto, actor);
+  }
+
   @Post('fleet/:id/assign-driver')
   assignDriver(
     @CurrentActor() actor: Actor,
@@ -65,6 +75,11 @@ export class GarageController {
     @Body() dto: AssignDriverDto,
   ) {
     return this.garage.assignDriver(id, dto, actor);
+  }
+
+  @Post('fleet/:id/start-service')
+  startService(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.garage.startService(id, actor);
   }
 
   @Post('fleet/:id/finish-service')
