@@ -313,7 +313,7 @@ const SEED_BRANCH_FLEET: {
   },
 ];
 
-/** Демо-дата гаража — 2026-09-12. Часть сроков уже вышла, часть уложится в 30 дней. */
+/** Сроки документов в начальном наборе считаются от 2026-09-12. */
 const DOCUMENT_DATES: Record<
   string,
   { licenseExpiresAt: string; medicalExamExpiresAt: string; inspectionExpiresAt: string }

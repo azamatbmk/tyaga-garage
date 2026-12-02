@@ -15,11 +15,21 @@ const MESSAGE_KINDS = [
   { value: "междугородное", label: "Междугородное" },
 ] as const;
 
+function todayIso() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 function emptyValues(requestId = 0): WaybillFormValues {
+  const today = todayIso();
   return {
     requestId,
-    validFrom: "2026-09-12",
-    validTo: "2026-09-18",
+    validFrom: today,
+    validTo: today,
     odometerStart: "",
     odometerEnd: "",
     messageKind: "городское",

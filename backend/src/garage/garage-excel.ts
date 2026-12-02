@@ -44,7 +44,7 @@ export const GARAGE_EXCEL_SHEETS = [
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
-export function garageExcelFilename(snapshot: GarageSnapshot): string {
+export function garageExcelFilename(snapshot: { date: string }): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(snapshot.date) ? snapshot.date : 'export';
   return `tyaga-${date}.xlsx`;
 }

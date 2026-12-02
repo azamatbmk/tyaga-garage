@@ -4,6 +4,8 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AssignDriverDto } from './dto/assign-driver.dto.js';
@@ -29,7 +31,7 @@ import {
 } from './seed.js';
 import { buildGarageExcel, garageExcelFilename } from './garage-excel.js';
 import { actorFromStaff, branchScope, type Actor } from './actor.js';
-import { GarageDatabase, defaultSqlitePath } from './garage-db.js';
+import { GarageDatabase } from './garage-db.js';
 import { isGaragePersistEnabled } from './garage-persist.js';
 import { demoPasswordHash, verifyPassword } from './password.js';
 import { SESSION_MAX_AGE_SEC } from './session-cookie.js';
@@ -59,8 +61,23 @@ export type GarageSeedState = {
   fuelings?: Fueling[];
 };
 
-const DEMO_DATE = '2026-09-12';
-const DEMO_TIME = '10:45';
+function garageClock(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    date: `${pick('year')}-${pick('month')}-${pick('day')}`,
+    time: `${pick('hour')}:${pick('minute')}`,
+  };
+}
 const SPECIAL_CARRIAGE =
   'передвижение и работа специальных транспортных средств';
 
@@ -118,15 +135,8 @@ function nextVehicleId(fleet: Vehicle[]): string {
   return String(next).padStart(2, '0');
 }
 
-/** Путь к sqlite для одного теста. В обычном запуске не задаётся. */
-let sqlitePathOverride: string | null = null;
-
-export function useSqlitePathForTests(path: string | null) {
-  sqlitePathOverride = path;
-}
-
 @Injectable()
-export class GarageService {
+export class GarageService implements OnModuleInit, OnModuleDestroy {
   private branches: Branch[] = clone(DEMO_BRANCHES);
   private staff: StaffUser[] = clone(DEMO_STAFF);
   private fleet: Vehicle[] = clone(INITIAL_FLEET);
@@ -140,18 +150,22 @@ export class GarageService {
   private db: GarageDatabase | null = null;
   private pendingAudit: { staffId: string; action: string; detail: string } | null = null;
   private readonly memorySessions = new Map<string, { staffId: string; expiresAt: number }>();
+  /** Очередь мутаций: сохранение в Postgres отдаёт цикл событий. */
+  private writeTail: Promise<void> = Promise.resolve();
 
-  constructor() {
-    const sqlitePath =
-      sqlitePathOverride ?? (isGaragePersistEnabled() ? defaultSqlitePath() : null);
-    if (!sqlitePath) return;
-    this.db = new GarageDatabase(sqlitePath, { importJson: !sqlitePathOverride });
-    this.applyState(this.db.load());
+  async onModuleInit() {
+    if (!isGaragePersistEnabled()) return;
+    if (!process.env.DATABASE_URL?.trim()) {
+      throw new Error('Задайте DATABASE_URL — строка подключения PostgreSQL');
+    }
+    this.db = new GarageDatabase();
+    await this.db.open({ importJson: true });
+    this.applyState(await this.db.load());
   }
 
   /** Подмена состояния — только для unit-тестов (без записи в базу) */
   loadSeed(seed: GarageSeedState) {
-    this.db?.close();
+    void this.db?.close();
     this.db = null;
     if (seed.fleet) this.fleet = clone(seed.fleet);
     if (seed.jobs) this.jobs = clone(seed.jobs);
@@ -163,8 +177,12 @@ export class GarageService {
     if (seed.fuelings) this.fuelings = clone(seed.fuelings);
   }
 
-  close() {
-    this.db?.close();
+  async onModuleDestroy() {
+    await this.close();
+  }
+
+  async close() {
+    await this.db?.close();
     this.db = null;
   }
 
@@ -176,38 +194,40 @@ export class GarageService {
     }));
   }
 
-  openSession(staffId: string, password: string) {
+  async openSession(staffId: string, password: string) {
     const user = this.staff.find((item) => item.id === staffId);
-    const hash = user ? this.db?.passwordHash(user.id) : null;
-    const ok = hash
-      ? verifyPassword(password, hash)
-      : verifyPassword(password, demoPasswordHash());
-    if (!user || !ok) {
+    const hash = user
+      ? this.db
+        ? await this.db.passwordHash(user.id)
+        : demoPasswordHash()
+      : null;
+    const matches = verifyPassword(password, hash ?? demoPasswordHash());
+    if (!user || !hash || !matches) {
       throw new UnauthorizedException('Неверный логин или пароль');
     }
 
     const id = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SEC * 1000).toISOString();
     if (this.db) {
-      this.db.createSession(id, user.id, expiresAt);
+      await this.db.createSession(id, user.id, expiresAt);
     } else {
       this.memorySessions.set(id, { staffId: user.id, expiresAt: Date.parse(expiresAt) });
     }
     return id;
   }
 
-  closeSession(sessionId: string) {
-    if (this.db) this.db.deleteSession(sessionId);
+  async closeSession(sessionId: string) {
+    if (this.db) await this.db.deleteSession(sessionId);
     this.memorySessions.delete(sessionId);
   }
 
-  actorBySession(sessionId: string): Actor | null {
+  async actorBySession(sessionId: string): Promise<Actor | null> {
     const session = this.db
-      ? this.db.readSession(sessionId)
+      ? await this.db.readSession(sessionId)
       : this.memorySession(sessionId);
     if (!session) return null;
     if (Date.parse(session.expiresAt) <= Date.now()) {
-      this.closeSession(sessionId);
+      await this.closeSession(sessionId);
       return null;
     }
     const user = this.staff.find((item) => item.id === session.staffId);
@@ -221,10 +241,11 @@ export class GarageService {
   }
 
   getSnapshot(actor?: Actor): GarageSnapshot {
+    const clock = garageClock();
     const snapshot: GarageSnapshot = {
       demo: false,
-      date: DEMO_DATE,
-      snapshotTime: DEMO_TIME,
+      date: clock.date,
+      snapshotTime: clock.time,
       branches: clone(this.branches),
       branch: clone(this.branches[0] ?? DEMO_BRANCH),
       staff: clone(this.staff),
@@ -242,7 +263,16 @@ export class GarageService {
     return scope ? scopeSnapshot(snapshot, scope) : snapshot;
   }
 
-  createRequest(dto: CreateRequestDto, actor: Actor): GarageSnapshot {
+  async createRequest(dto: CreateRequestDto, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.createRequestBody(dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async createRequestBody(dto: CreateRequestDto, actor: Actor): Promise<GarageSnapshot> {
     const title = dto.title.trim();
     const location = dto.location.trim();
     if (!title || !location) {
@@ -265,7 +295,7 @@ export class GarageService {
       throw new BadRequestException('Заявку может создать только сотрудник филиала');
     }
 
-    if (!(REQUEST_CATEGORIES as readonly string[]).includes(dto.category)) {
+    if (!REQUEST_CATEGORIES.some((item) => item === dto.category)) {
       throw new BadRequestException('Неизвестный тип техники');
     }
 
@@ -319,10 +349,23 @@ export class GarageService {
       'request',
       branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  assignRequest(requestId: number, vehicleId: string, actor: Actor): GarageSnapshot {
+  async assignRequest(requestId: number, vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.assignRequestBody(requestId, vehicleId, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async assignRequestBody(
+    requestId: number,
+    vehicleId: string,
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
     const request = this.requests.find((item) => item.id === requestId);
     if (!request) {
       throw new NotFoundException('Заявка не найдена');
@@ -369,10 +412,23 @@ export class GarageService {
       'ready',
       request.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  assignDriver(vehicleId: string, dto: AssignDriverDto, actor: Actor): GarageSnapshot {
+  async assignDriver(vehicleId: string, dto: AssignDriverDto, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.assignDriverBody(vehicleId, dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async assignDriverBody(
+    vehicleId: string,
+    dto: AssignDriverDto,
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
     const vehicle = this.fleet.find((item) => item.id === vehicleId);
     if (!vehicle) {
       throw new NotFoundException('Техника не найдена');
@@ -402,10 +458,19 @@ export class GarageService {
       'ready',
       vehicle.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  finishService(vehicleId: string, actor: Actor): GarageSnapshot {
+  async finishService(vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.finishServiceBody(vehicleId, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async finishServiceBody(vehicleId: string, actor: Actor): Promise<GarageSnapshot> {
     const vehicle = this.fleet.find((item) => item.id === vehicleId);
     if (!vehicle) {
       throw new NotFoundException('Техника не найдена');
@@ -425,10 +490,19 @@ export class GarageService {
       'ready',
       vehicle.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  createVehicle(dto: CreateVehicleDto, actor: Actor): GarageSnapshot {
+  async createVehicle(dto: CreateVehicleDto, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.createVehicleBody(dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async createVehicleBody(dto: CreateVehicleDto, actor: Actor): Promise<GarageSnapshot> {
     const name = dto.name.trim();
     const plate = dto.plate.trim().replace(/\s+/g, ' ').toUpperCase();
     const capacity = dto.capacity?.trim() || '—';
@@ -476,10 +550,19 @@ export class GarageService {
       'ready',
       dto.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  createWaybill(dto: CreateWaybillDto, actor: Actor): GarageSnapshot {
+  async createWaybill(dto: CreateWaybillDto, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.createWaybillBody(dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async createWaybillBody(dto: CreateWaybillDto, actor: Actor): Promise<GarageSnapshot> {
     assertPeriod(dto.validFrom, dto.validTo);
     assertOdometer(dto.odometerStart, dto.odometerEnd);
 
@@ -564,10 +647,23 @@ export class GarageService {
       'ready',
       vehicle.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
-  updateWaybill(waybillId: string, dto: UpdateWaybillDto, actor: Actor): GarageSnapshot {
+  async updateWaybill(waybillId: string, dto: UpdateWaybillDto, actor: Actor): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+    return await this.updateWaybillBody(waybillId, dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  private async updateWaybillBody(
+    waybillId: string,
+    dto: UpdateWaybillDto,
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
     const current = this.waybills.find((item) => item.id === waybillId);
     if (!current) {
       throw new NotFoundException('Путевой лист не найден');
@@ -617,7 +713,7 @@ export class GarageService {
       'ready',
       current.branchId,
     );
-    return this.commit(actor);
+    return await this.commit(actor);
   }
 
   async exportExcel(actor?: Actor) {
@@ -652,26 +748,48 @@ export class GarageService {
     this.fuelings = clone(state.fuelings);
   }
 
-  private commit(actor?: Actor): GarageSnapshot {
-    this.db?.save({
-      branches: this.branches,
-      staff: this.staff,
-      fleet: this.fleet,
-      jobs: this.jobs,
-      requests: this.requests,
-      events: this.events,
-      drivers: this.drivers,
-      waybills: this.waybills,
-      timesheet: this.timesheet,
-      fuelings: this.fuelings,
+  private async acquireWrite(): Promise<() => void> {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = () => resolve();
     });
-    if (this.db && this.pendingAudit) {
-      this.db.insertAudit(
-        this.pendingAudit.staffId,
-        this.pendingAudit.action,
-        this.pendingAudit.detail,
-        new Date().toISOString(),
-      );
+    const previous = this.writeTail;
+    this.writeTail = gate;
+    await previous;
+    return release;
+  }
+
+  private async commit(actor?: Actor): Promise<GarageSnapshot> {
+    if (this.db) {
+      try {
+        await this.db.save({
+          branches: this.branches,
+          staff: this.staff,
+          fleet: this.fleet,
+          jobs: this.jobs,
+          requests: this.requests,
+          events: this.events,
+          drivers: this.drivers,
+          waybills: this.waybills,
+          timesheet: this.timesheet,
+          fuelings: this.fuelings,
+        });
+      } catch (error) {
+        try {
+          this.applyState(await this.db.load());
+        } catch {
+          // В ответе остаётся ошибка записи, а не ошибка повторного чтения.
+        }
+        throw error;
+      }
+      if (this.pendingAudit) {
+        await this.db.insertAudit(
+          this.pendingAudit.staffId,
+          this.pendingAudit.action,
+          this.pendingAudit.detail,
+          new Date().toISOString(),
+        );
+      }
     }
     this.pendingAudit = null;
     return this.getSnapshot(actor);
@@ -770,7 +888,7 @@ export class GarageService {
     type: GarageEvent['type'],
     branchId: string,
   ) {
-    this.events = [{ time: DEMO_TIME, title, detail, type, branchId }, ...this.events];
+    this.events = [{ time: garageClock().time, title, detail, type, branchId }, ...this.events];
   }
 }
 

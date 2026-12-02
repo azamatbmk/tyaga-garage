@@ -8,17 +8,27 @@ const TYPE_LABEL = {
   weekend: "Выходной",
 } as const;
 
+function monthTitle(iso: string) {
+  const [year, month] = iso.split("-").map(Number);
+  if (!year || !month) return "текущий месяц";
+  return new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(
+    new Date(year, month - 1, 1),
+  );
+}
+
 export function TimesheetBoard({
   entries,
   drivers,
+  month,
 }: {
   entries: TimesheetEntry[];
   drivers: Driver[];
+  month: string;
 }) {
   return (
     <>
       <div className={styles.requestsToolbar}>
-        <span className={ui.muted}>Табель ГУП · сентябрь 2026 · ввод вручную от заявок</span>
+        <span className={ui.muted}>Табель ГУП · {monthTitle(month)}</span>
       </div>
       {entries.length === 0 ? (
         <div className={`${styles.panel} ${ui.empty}`}>

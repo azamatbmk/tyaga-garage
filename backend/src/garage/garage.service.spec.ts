@@ -36,7 +36,7 @@ describe('GarageService', () => {
     service = serviceWithFixtures();
   });
 
-  it('starts with one vehicle per branch from seed', () => {
+  it('starts with one vehicle per branch from seed', async () => {
     const empty = new GarageService().getSnapshot();
     expect(empty.fleet).toHaveLength(9);
     expect(empty.drivers).toHaveLength(9);
@@ -49,8 +49,8 @@ describe('GarageService', () => {
     expect(empty.staff.filter((item) => item.branchId === 'gup')).toHaveLength(3);
   });
 
-  it('assigns a ready vehicle of the matching category', () => {
-    const snapshot = service.assignRequest(1049, '05', TU);
+  it('assigns a ready vehicle of the matching category', async () => {
+    const snapshot = await service.assignRequest(1049, '05', TU);
     const request = snapshot.requests.find((item) => item.id === 1049);
     const vehicle = snapshot.fleet.find((item) => item.id === '05');
 
@@ -59,17 +59,17 @@ describe('GarageService', () => {
     expect(snapshot.jobs.some((job) => job.id === 1049 && job.vehicle === '05')).toBe(true);
   });
 
-  it('rejects an already assigned request', () => {
-    service.assignRequest(1049, '05', TU);
-    expect(() => service.assignRequest(1049, '05', TU)).toThrow(BadRequestException);
+  it('rejects an already assigned request', async () => {
+    await service.assignRequest(1049, '05', TU);
+    await expect(service.assignRequest(1049, '05', TU)).rejects.toThrow(BadRequestException);
   });
 
-  it('rejects assigning a vehicle from another branch', () => {
-    expect(() => service.assignRequest(1049, '11', TU)).toThrow(BadRequestException);
+  it('rejects assigning a vehicle from another branch', async () => {
+    await expect(service.assignRequest(1049, '11', TU)).rejects.toThrow(BadRequestException);
   });
 
-  it('creates a request for any time of day', () => {
-    const snapshot = service.createRequest({
+  it('creates a request for any time of day', async () => {
+    const snapshot = await service.createRequest({
       title: 'Проба котлована',
       location: 'ЖК Тест',
       category: 'Экскаватор-погрузчик',
@@ -85,8 +85,8 @@ describe('GarageService', () => {
     });
   });
 
-  it('accepts a request in the evening', () => {
-    const snapshot = service.createRequest({
+  it('accepts a request in the evening', async () => {
+    const snapshot = await service.createRequest({
       title: 'Вечерние работы',
       location: 'База',
       category: 'Экскаватор-погрузчик',
@@ -102,9 +102,8 @@ describe('GarageService', () => {
     });
   });
 
-  it('rejects an invalid clock time', () => {
-    expect(() =>
-      service.createRequest({
+  it('rejects an invalid clock time', async () => {
+    await expect(service.createRequest({
         title: 'Ночные работы',
         location: 'База',
         category: 'Экскаватор-погрузчик',
@@ -112,23 +111,23 @@ describe('GarageService', () => {
         end: '17:00',
         urgent: false,
       }, asActor('u-dept')),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
-  it('returns a vehicle from service to the ready pool', () => {
-    const snapshot = service.finishService('06', TU);
+  it('returns a vehicle from service to the ready pool', async () => {
+    const snapshot = await service.finishService('06', TU);
     expect(snapshot.fleet.find((item) => item.id === '06')?.status).toBe('ready');
   });
 
-  it('reassigns a driver on a vehicle', () => {
-    const snapshot = service.assignDriver('01', { driverId: 'd02' }, TU);
+  it('reassigns a driver on a vehicle', async () => {
+    const snapshot = await service.assignDriver('01', { driverId: 'd02' }, TU);
     const vehicle = snapshot.fleet.find((item) => item.id === '01');
     expect(vehicle?.driverId).toBe('d02');
     expect(vehicle?.driver).toBe('Другой Водитель');
   });
 
-  it('attaches creator and branch when creating a request', () => {
-    const snapshot = service.createRequest({
+  it('attaches creator and branch when creating a request', async () => {
+    const snapshot = await service.createRequest({
       title: 'От механика',
       location: 'База',
       category: 'Экскаватор-погрузчик',
@@ -142,8 +141,8 @@ describe('GarageService', () => {
     });
   });
 
-  it('lets GUP dispatcher create a request for a chosen branch', () => {
-    const snapshot = service.createRequest({
+  it('lets GUP dispatcher create a request for a chosen branch', async () => {
+    const snapshot = await service.createRequest({
       title: 'От ГУП',
       location: 'Беслан',
       category: 'Бульдозер',
@@ -159,9 +158,8 @@ describe('GarageService', () => {
     });
   });
 
-  it('rejects GUP create without branchId', () => {
-    expect(() =>
-      service.createRequest({
+  it('rejects GUP create without branchId', async () => {
+    await expect(service.createRequest({
         title: 'Без филиала',
         location: 'База',
         category: 'Экскаватор-погрузчик',
@@ -169,12 +167,11 @@ describe('GarageService', () => {
         end: '17:00',
         urgent: false,
       }, TU),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
-  it('rejects preferred vehicle that is not ready', () => {
-    expect(() =>
-      service.createRequest({
+  it('rejects preferred vehicle that is not ready', async () => {
+    await expect(service.createRequest({
         title: 'Занятая машина',
         location: 'Объект',
         category: 'Бульдозер',
@@ -184,12 +181,12 @@ describe('GarageService', () => {
         branchId: 'b-prav',
         preferredVehicleId: '06',
       }, TU),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
-  it('creates a waybill from an assigned request and keeps its number', () => {
-    service.assignRequest(1049, '05', TU);
-    const snapshot = service.createWaybill({
+  it('creates a waybill from an assigned request and keeps its number', async () => {
+    await service.assignRequest(1049, '05', TU);
+    const snapshot = await service.createWaybill({
       requestId: 1049,
       validFrom: '2026-09-15',
       validTo: '2026-09-20',
@@ -207,23 +204,22 @@ describe('GarageService', () => {
       odometerStart: 50100,
       messageKind: 'пригородное',
     });
-    service.assignDriver('05', { driverId: 'd02' }, TU);
+    await service.assignDriver('05', { driverId: 'd02' }, TU);
     const kept = service.getSnapshot().waybills.find((item) => item.requestId === 1049);
     expect(kept?.driverName).toBe('Тест Водитель');
     expect(kept?.number).toBe(2);
-    expect(() =>
-      service.createWaybill({
+    await expect(service.createWaybill({
         requestId: 1049,
         validFrom: '2026-09-15',
         validTo: '2026-09-16',
         odometerStart: 100,
       }, TU),
-    ).toThrow(/уже выдан/);
+    ).rejects.toThrow(/уже выдан/);
   });
 
-  it('numbers waybills inside one branch and hides them from another', () => {
-    service.assignRequest(1049, '05', TU);
-    const issued = service.createWaybill({
+  it('numbers waybills inside one branch and hides them from another', async () => {
+    await service.assignRequest(1049, '05', TU);
+    const issued = await service.createWaybill({
       requestId: 1049,
       validFrom: '2026-09-15',
       validTo: '2026-09-16',
@@ -235,24 +231,22 @@ describe('GarageService', () => {
 
     const prav = asActor('u-dispatcher-prav');
     expect(service.getSnapshot(prav).waybills.some((item) => item.id === sheet?.id)).toBe(false);
-    expect(() =>
-      service.updateWaybill(sheet!.id, { odometerEnd: 200 }, prav),
-    ).toThrow(ForbiddenException);
+    await expect(service.updateWaybill(sheet!.id, { odometerEnd: 200 }, prav),
+    ).rejects.toThrow(ForbiddenException);
   });
 
-  it('rejects a waybill without assigned equipment', () => {
-    expect(() =>
-      service.createWaybill({
+  it('rejects a waybill without assigned equipment', async () => {
+    await expect(service.createWaybill({
         requestId: 1049,
         validFrom: '2026-09-15',
         validTo: '2026-09-16',
         odometerStart: 100,
       }, TU),
-    ).toThrow(/назначьте технику/);
+    ).rejects.toThrow(/назначьте технику/);
   });
 
-  it('updates waybill period and odometer', () => {
-    const snapshot = service.updateWaybill('w-01', {
+  it('updates waybill period and odometer', async () => {
+    const snapshot = await service.updateWaybill('w-01', {
       validFrom: '2026-09-01',
       validTo: '2026-09-30',
       odometerStart: 124600,
@@ -267,7 +261,7 @@ describe('GarageService', () => {
     });
   });
 
-  it('rejects a waybill when a document does not cover the period', () => {
+  it('rejects a waybill when a document does not cover the period', async () => {
     service.loadSeed({
       fleet: TEST_FLEET.map((item) =>
         item.id === '05' ? { ...item, inspectionExpiresAt: '2026-09-16' } : item,
@@ -278,31 +272,29 @@ describe('GarageService', () => {
       requests: TEST_REQUESTS,
     });
 
-    service.assignRequest(1049, '05', TU);
-    expect(() =>
-      service.createWaybill({
+    await service.assignRequest(1049, '05', TU);
+    await expect(service.createWaybill({
         requestId: 1049,
         validFrom: '2026-09-15',
         validTo: '2026-09-20',
         odometerStart: 100,
       }, TU),
-    ).toThrow(/права Тест Водитель/);
+    ).rejects.toThrow(/права Тест Водитель/);
   });
 
-  it('rejects inverted waybill period', () => {
-    expect(() =>
-      service.createWaybill({
+  it('rejects inverted waybill period', async () => {
+    await expect(service.createWaybill({
         requestId: 1049,
         validFrom: '2026-09-20',
         validTo: '2026-09-15',
         odometerStart: 100,
       }, TU),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
-  it('creates a vehicle in a branch park', () => {
+  it('creates a vehicle in a branch park', async () => {
     const empty = new GarageService();
-    const snapshot = empty.createVehicle({
+    const snapshot = await empty.createVehicle({
       name: 'JCB 3CX',
       category: 'Экскаватор-погрузчик',
       plate: 'А 123 АА · 15',
@@ -320,15 +312,15 @@ describe('GarageService', () => {
     expect(snapshot.drivers.some((item) => item.id === 'd-unassigned')).toBe(true);
   });
 
-  it('hides other branches and rejects a foreign driver or a fake date', () => {
+  it('hides other branches and rejects a foreign driver or a fake date', async () => {
     const prav = asActor('u-dispatcher-prav');
     const snapshot = service.getSnapshot(prav);
     expect(snapshot.branches.map((item) => item.id)).toEqual(['b-prav']);
     expect(snapshot.fleet.every((item) => item.branchId === 'b-prav')).toBe(true);
-    expect(() => service.assignDriver('06', { driverId: 'd01' }, prav)).toThrow(
+    await expect(service.assignDriver('06', { driverId: 'd01' }, prav)).rejects.toThrow(
       /другим филиалом/,
     );
-    expect(() =>
+    await expect(
       service.createVehicle({
         name: 'Новая',
         category: 'Самосвал',
@@ -336,35 +328,34 @@ describe('GarageService', () => {
         branchId: 'b-prav',
         inspectionExpiresAt: '2026-02-31',
       }, prav),
-    ).toThrow(/техосмотра/);
+    ).rejects.toThrow(/техосмотра/);
   });
 
-  it('rejects a foreign branch and a wrong password', () => {
-    expect(() => service.assignRequest(1049, '05', asActor('u-dispatcher-prav'))).toThrow(
+  it('rejects a foreign branch and a wrong password', async () => {
+    await expect(service.assignRequest(1049, '05', asActor('u-dispatcher-prav'))).rejects.toThrow(
       ForbiddenException,
     );
-    expect(() => service.openSession('u-mechanic', 'не-тот')).toThrow(UnauthorizedException);
-    const sessionId = service.openSession('u-mechanic', DEMO_PASSWORD);
-    expect(service.actorBySession(sessionId)?.id).toBe('u-mechanic');
+    await expect(service.openSession('u-mechanic', 'не-тот')).rejects.toThrow(UnauthorizedException);
+    const sessionId = await service.openSession('u-mechanic', DEMO_PASSWORD);
+    expect((await service.actorBySession(sessionId))?.id).toBe('u-mechanic');
   });
 
-  it('rejects duplicate plate', () => {
+  it('rejects duplicate plate', async () => {
     const empty = new GarageService();
-    empty.createVehicle({
+    await empty.createVehicle({
       name: 'A',
       category: 'Самосвал',
       plate: 'М 001 ММ 15',
       branchId: 'b-vlad',
       inspectionExpiresAt: '2028-01-01',
     }, TU);
-    expect(() =>
-      empty.createVehicle({
+    await expect(empty.createVehicle({
         name: 'B',
         category: 'Самосвал',
       plate: 'м 001 мм 15',
       branchId: 'b-prav',
       inspectionExpiresAt: '2028-01-01',
     }, TU),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 });

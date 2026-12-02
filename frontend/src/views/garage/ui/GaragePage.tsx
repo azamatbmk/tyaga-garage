@@ -222,6 +222,7 @@ export function GaragePage() {
               jobs={view.jobs}
               requests={view.requests}
               events={view.events}
+              now={snapshot.snapshotTime}
               allSchedule={allSchedule}
               scheduleMode={scheduleMode}
               onAllSchedule={setAllSchedule}
@@ -268,7 +269,11 @@ export function GaragePage() {
                 />
               )}
               {fleetTab === "timesheet" && (
-                <TimesheetBoard entries={view.timesheet} drivers={view.drivers} />
+                <TimesheetBoard
+                  entries={view.timesheet}
+                  drivers={view.drivers}
+                  month={snapshot.date}
+                />
               )}
               {fleetTab === "fuel" && <FuelBoard fuelings={view.fuelings} fleet={view.fleet} />}
             </>

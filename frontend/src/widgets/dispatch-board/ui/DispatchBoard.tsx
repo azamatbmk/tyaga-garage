@@ -36,6 +36,7 @@ export function DispatchBoard({
   jobs,
   requests,
   events,
+  now,
   allSchedule,
   scheduleMode,
   onAllSchedule,
@@ -51,6 +52,7 @@ export function DispatchBoard({
   jobs: Job[];
   requests: RequestItem[];
   events: { time: string; title: string; detail: string; type: string }[];
+  now: string;
   allSchedule: boolean;
   scheduleMode: string;
   onAllSchedule: (value: boolean) => void;
@@ -87,7 +89,7 @@ export function DispatchBoard({
 
   return (
     <>
-      <section className={styles.metrics} aria-label="Состояние парка на 10:45">
+      <section className={styles.metrics} aria-label={`Состояние парка на ${now}`}>
         <button className={styles.metric} onClick={() => onOpenFleet()}>
           <div className={styles.metricTop}>
             <span>Всего в парке</span>
@@ -205,7 +207,7 @@ export function DispatchBoard({
                       {HOURS.map((hour) => (
                         <span key={hour}>{formatTime(hour)}</span>
                       ))}
-                      <span className={styles.nowTag}>10:45</span>
+                      <span className={styles.nowTag}>{now}</span>
                     </div>
                   </div>
                   {visibleFleet.map((vehicle) => (
@@ -315,7 +317,7 @@ export function DispatchBoard({
           <section className={styles.panel}>
             <div className={cx(styles.heading, styles.activityHeading)}>
               <h2>
-                Пульс гаража <span className={styles.activityTime}>на 10:45</span>
+                Пульс гаража <span className={styles.activityTime}>на {now}</span>
               </h2>
               <button className={ui.textButton} onClick={onOpenEvents}>
                 Все события <ArrowUpRight size={15} />

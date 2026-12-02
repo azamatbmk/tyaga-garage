@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGarageState, saveGarageState } from './garage-persist.js';
 
@@ -99,6 +100,57 @@ describe('garage-persist', () => {
       timesheet: [],
       fuelings: [],
     });
+    expect(loadGarageState(path)).toBeNull();
+  });
+
+  it('reads the bundled garage snapshot', () => {
+    const path = join(dirname(fileURLToPath(import.meta.url)), '../../data/garage.json');
+    const loaded = loadGarageState(path);
+    expect(loaded?.fleet.length).toBeGreaterThan(0);
+    expect(loaded?.drivers.length).toBeGreaterThan(0);
+    expect(loaded?.waybills.length).toBeGreaterThan(0);
+  });
+
+  it('rejects a vehicle with an unknown status', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tyaga-garage-'));
+    dirs.push(dir);
+    const path = join(dir, 'garage.json');
+    writeFileSync(
+      path,
+      JSON.stringify({
+        fleet: [
+          {
+            id: '01',
+            name: 'X',
+            category: 'Самосвал',
+            plate: 'А1',
+            driver: 'A',
+            initials: 'A',
+            driverId: 'd-1',
+            branchId: 'b-vlad',
+            status: 'flying',
+            fuel: 1,
+            hours: 1,
+            capacity: '1',
+            inspectionExpiresAt: '2028-01-01',
+          },
+        ],
+        drivers: [
+          {
+            id: 'd-1',
+            fullName: 'A',
+            initials: 'A',
+            licenseCategory: 'C',
+            licenseSeries: '99',
+            licenseNumber: '1',
+            licenseIssuedAt: '2020-01-01',
+            licenseExpiresAt: '2028-01-01',
+            medicalExamExpiresAt: '2028-01-01',
+            snils: '000-000-000 00',
+          },
+        ],
+      }),
+    );
     expect(loadGarageState(path)).toBeNull();
   });
 });

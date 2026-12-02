@@ -68,8 +68,8 @@ describe('Garage API (e2e)', () => {
     expect(response.headers['content-type']).toContain(
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    expect(response.headers['content-disposition']).toContain(
-      'tyaga-2026-09-12.xlsx',
+    expect(response.headers['content-disposition']).toMatch(
+      /tyaga-\d{4}-\d{2}-\d{2}\.xlsx/,
     );
     expect(response.body.subarray(0, 2).toString()).toBe('PK');
   });

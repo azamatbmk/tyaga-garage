@@ -17,13 +17,21 @@ import {
 
 async function loadWorkbook(buffer: Buffer) {
   const workbook = new ExcelJS.Workbook();
-  // exceljs types expect Buffer; Node 22 Buffer generics do not match that alias.
-  await workbook.xlsx.load(buffer as never);
+  const bytes = new ArrayBuffer(buffer.byteLength);
+  new Uint8Array(bytes).set(buffer);
+  await workbook.xlsx.load(bytes);
   return workbook;
 }
 
 function sheetValues(sheet: ExcelJS.Worksheet) {
-  return sheet.getSheetValues().slice(1) as Array<Array<string | number | undefined>>;
+  const rows: Array<Array<string | number | undefined>> = [];
+  for (const row of sheet.getSheetValues().slice(1)) {
+    if (!Array.isArray(row)) continue;
+    rows.push(
+      row.map((cell) => (typeof cell === 'string' || typeof cell === 'number' ? cell : undefined)),
+    );
+  }
+  return rows;
 }
 
 describe('garage Excel export', () => {
@@ -41,7 +49,7 @@ describe('garage Excel export', () => {
   });
 
   it('keeps the download name ASCII-safe', () => {
-    expect(garageExcelFilename({ date: '../evil' } as never)).toBe('tyaga-export.xlsx');
+    expect(garageExcelFilename({ date: '../evil' })).toBe('tyaga-export.xlsx');
   });
 
   it('builds a workbook with operational sheets and live snapshot data', async () => {
@@ -52,12 +60,12 @@ describe('garage Excel export', () => {
       requests: TEST_REQUESTS,
     });
     const tu = actorFromStaff(DEMO_STAFF.find((item) => item.id === 'u-senior-dispatcher')!);
-    service.assignRequest(1049, '05', tu);
+    await service.assignRequest(1049, '05', tu);
     const snapshot = service.getSnapshot();
     const buffer = await buildGarageExcel(snapshot);
     const workbook = await loadWorkbook(buffer);
 
-    expect(garageExcelFilename(snapshot)).toBe('tyaga-2026-09-12.xlsx');
+    expect(garageExcelFilename(snapshot)).toMatch(/^tyaga-\d{4}-\d{2}-\d{2}\.xlsx$/);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual([
       ...GARAGE_EXCEL_SHEETS,
     ]);
@@ -75,7 +83,7 @@ describe('garage Excel export', () => {
   it('writes user-controlled request text as strings, not formulas', async () => {
     const service = new GarageService();
     const dept = actorFromStaff(DEMO_STAFF.find((item) => item.id === 'u-dept')!);
-    const snapshot = service.createRequest({
+    const snapshot = await service.createRequest({
       title: '=1+2',
       location: '+HYPERLINK("http://evil")',
       category: 'Экскаватор-погрузчик',

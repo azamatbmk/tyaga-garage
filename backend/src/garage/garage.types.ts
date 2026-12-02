@@ -1,15 +1,39 @@
-export type Status = 'working' | 'ready' | 'reserved' | 'service';
+export const STATUSES = ['working', 'ready', 'reserved', 'service'] as const;
+export type Status = (typeof STATUSES)[number];
 
-export type StaffRole =
-  | 'transport_chief'
-  | 'transport_deputy'
-  | 'senior_dispatcher'
-  | 'dispatcher'
-  | 'branch_chief'
-  | 'department_head'
-  | 'deputy'
-  | 'mechanic'
-  | 'master';
+export const STAFF_ROLES = [
+  'transport_chief',
+  'transport_deputy',
+  'senior_dispatcher',
+  'dispatcher',
+  'branch_chief',
+  'department_head',
+  'deputy',
+  'mechanic',
+  'master',
+] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export const MESSAGE_KINDS = ['городское', 'пригородное', 'междугородное'] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+export const TIMESHEET_TYPES = ['overtime', 'weekend'] as const;
+export type TimesheetType = (typeof TIMESHEET_TYPES)[number];
+
+export const FUEL_SOURCES = ['cheque', 'program'] as const;
+export type FuelSource = (typeof FUEL_SOURCES)[number];
+
+export const EVENT_TYPES = ['arrival', 'request', 'ready'] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export function isOneOf<T extends string>(value: string, allowed: readonly T[]): value is T {
+  return allowed.some((item) => item === value);
+}
+
+export function readOneOf<T extends string>(value: string, allowed: readonly T[], label: string): T {
+  if (isOneOf(value, allowed)) return value;
+  throw new Error(`${label}: ${value}`);
+}
 
 /**
  * Привязка сотрудников аппарата ТУ РПВВ (не филиал).
@@ -18,14 +42,14 @@ export type StaffRole =
 export const GUP_SCOPE_ID = 'gup';
 
 /** Роли транспортного управления РПВВ — видят все филиалы */
-export const TRANSPORT_UNIT_ROLES: readonly StaffRole[] = [
+export const TRANSPORT_UNIT_ROLES = [
   'transport_chief',
   'transport_deputy',
   'senior_dispatcher',
-] as const;
+] as const satisfies readonly StaffRole[];
 
 export function isTransportUnitRole(role: StaffRole): boolean {
-  return (TRANSPORT_UNIT_ROLES as readonly string[]).includes(role);
+  return TRANSPORT_UNIT_ROLES.some((item) => item === role);
 }
 
 export type Branch = {
@@ -152,7 +176,7 @@ export type Waybill = {
   medicName: string;
   /** Вид перевозки и вид сообщения */
   carriageKind: string;
-  messageKind: 'городское' | 'пригородное' | 'междугородное';
+  messageKind: MessageKind;
 };
 
 export type TimesheetEntry = {
@@ -161,7 +185,7 @@ export type TimesheetEntry = {
   month: string;
   requestId?: number;
   hours: number;
-  type: 'overtime' | 'weekend';
+  type: TimesheetType;
   note: string;
 };
 
@@ -170,7 +194,7 @@ export type Fueling = {
   vehicleId: string;
   fueledAt: string;
   liters: number;
-  source: 'cheque' | 'program';
+  source: FuelSource;
   amount?: number;
 };
 
@@ -178,7 +202,7 @@ export type GarageEvent = {
   time: string;
   title: string;
   detail: string;
-  type: 'arrival' | 'request' | 'ready';
+  type: EventType;
   branchId?: string;
 };
 

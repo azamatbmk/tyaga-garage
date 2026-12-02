@@ -32,9 +32,7 @@ export function LoginScreen() {
       <form className={styles.card} onSubmit={submit}>
         <p className={styles.kicker}>ТЯГА</p>
         <h1>Вход</h1>
-        <p className={styles.lead}>
-          Демо-пароль для всех сотрудников: <strong>tyaga-demo</strong>
-        </p>
+        <p className={styles.lead}>Вход для сотрудников ГУП РПВВ</p>
         <label className={styles.field}>
           <span>Сотрудник</span>
           <select

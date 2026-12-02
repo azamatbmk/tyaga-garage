@@ -15,18 +15,23 @@ export type ActorRequest = {
 };
 
 export const CurrentActor = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): Actor =>
-    ctx.switchToHttp().getRequest<ActorRequest>().actor as Actor,
+  (_data: unknown, ctx: ExecutionContext): Actor => {
+    const actor = ctx.switchToHttp().getRequest<ActorRequest>().actor;
+    if (!actor) {
+      throw new UnauthorizedException('Войдите в систему');
+    }
+    return actor;
+  },
 );
 
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly garage: GarageService) {}
 
-  canActivate(context: ExecutionContext) {
+  async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<ActorRequest>();
     const sessionId = readSessionId(request.headers.cookie);
-    const actor = sessionId ? this.garage.actorBySession(sessionId) : null;
+    const actor = sessionId ? await this.garage.actorBySession(sessionId) : null;
     if (!actor) {
       throw new UnauthorizedException('Войдите в систему');
     }

@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Branch {
+  id        String @id
+  sortOrder Int    @map("sort_order")
+  name      String
+  legalName String @map("legal_name")
+  address   String
+  phone     String
+  ogrn      String
+
+  @@map("branches")
+}
+
+model Staff {
+  id           String  @id
+  sortOrder    Int     @map("sort_order")
+  name         String
+  initials     String
+  role         String
+  branchId     String  @map("branch_id")
+  passwordHash String? @map("password_hash")
+
+  @@map("staff")
+}
+
+model Driver {
+  id                   String @id
+  sortOrder            Int    @map("sort_order")
+  fullName             String @map("full_name")
+  initials             String
+  licenseCategory      String @map("license_category")
+  licenseSeries        String @map("license_series")
+  licenseNumber        String @map("license_number")
+  licenseIssuedAt      String @map("license_issued_at")
+  licenseExpiresAt     String @map("license_expires_at")
+  medicalExamExpiresAt String @map("medical_exam_expires_at")
+  snils                String
+
+  @@map("drivers")
+}
+
+model Vehicle {
+  id                   String @id
+  sortOrder            Int    @map("sort_order")
+  name                 String
+  category             String
+  plate                String
+  driver               String
+  initials             String
+  driverId             String @map("driver_id")
+  branchId             String @map("branch_id")
+  status               String
+  fuel                 Float
+  hours                Float
+  capacity             String
+  inspectionExpiresAt  String @map("inspection_expires_at")
+
+  @@map("vehicles")
+}
+
+model Request {
+  id                 Int     @id
+  sortOrder          Int     @map("sort_order")
+  title              String
+  location           String
+  category           String
+  startHour          Float   @map("start_hour")
+  endHour            Float   @map("end_hour")
+  urgent             Boolean
+  branchId           String  @map("branch_id")
+  creatorId          String  @map("creator_id")
+  preferredVehicleId String? @map("preferred_vehicle_id")
+  preferredPlate     String? @map("preferred_plate")
+  assignedVehicleId  String? @map("assigned_vehicle_id")
+
+  @@map("requests")
+}
+
+model Waybill {
+  id                 String  @id
+  sortOrder          Int     @map("sort_order")
+  vehicleId          String  @map("vehicle_id")
+  driverId           String  @map("driver_id")
+  branchId           String  @map("branch_id")
+  validFrom          String  @map("valid_from")
+  validTo            String  @map("valid_to")
+  issuerName         String  @map("issuer_name")
+  issuerAddress      String  @map("issuer_address")
+  issuerPhone        String  @map("issuer_phone")
+  issuerOgrn         String  @map("issuer_ogrn")
+  vehicleType        String  @map("vehicle_type")
+  vehicleBrandModel  String  @map("vehicle_brand_model")
+  vehiclePlate       String  @map("vehicle_plate")
+  techControlAt      String  @map("tech_control_at")
+  techControlResult  String  @map("tech_control_result")
+  techControllerName String  @map("tech_controller_name")
+  departureAt        String  @map("departure_at")
+  returnAt           String? @map("return_at")
+  odometerStart      Int     @map("odometer_start")
+  odometerEnd        Int?    @map("odometer_end")
+  driverName         String  @map("driver_name")
+  licenseSeries      String  @map("license_series")
+  licenseNumber      String  @map("license_number")
+  licenseIssuedAt    String  @map("license_issued_at")
+  licenseCategory    String  @map("license_category")
+  snils              String
+  medicalExamAt      String  @map("medical_exam_at")
+  medicalExamResult  String  @map("medical_exam_result")
+  medicName          String  @map("medic_name")
+  carriageKind       String  @map("carriage_kind")
+  messageKind        String  @map("message_kind")
+  requestId          Int?    @map("request_id")
+  requestTitle       String? @map("request_title")
+  number             Int?
+
+  @@map("waybills")
+}
+
+model Job {
+  id        Int    @id
+  sortOrder Int    @map("sort_order")
+  vehicleId String @map("vehicle_id")
+  title     String
+  location  String
+  startHour Float  @map("start_hour")
+  endHour   Float  @map("end_hour")
+  tone      String
+
+  @@map("jobs")
+}
+
+model GarageEvent {
+  sortOrder Int     @id @map("sort_order")
+  time      String
+  title     String
+  detail    String
+  type      String
+  branchId  String? @map("branch_id")
+
+  @@map("events")
+}
+
+model TimesheetEntry {
+  id        String @id
+  sortOrder Int    @map("sort_order")
+  driverId  String @map("driver_id")
+  month     String
+  requestId Int?   @map("request_id")
+  hours     Float
+  type      String
+  note      String
+
+  @@map("timesheet")
+}
+
+model Fueling {
+  id        String @id
+  sortOrder Int    @map("sort_order")
+  vehicleId String @map("vehicle_id")
+  fueledAt  String @map("fueled_at")
+  liters    Float
+  source    String
+  amount    Float?
+
+  @@map("fuelings")
+}
+
+model Session {
+  id        String @id
+  staffId   String @map("staff_id")
+  expiresAt String @map("expires_at")
+
+  @@map("sessions")
+}
+
+model AuditLog {
+  id        Int    @id @default(autoincrement())
+  staffId   String @map("staff_id")
+  action    String
+  detail    String
+  createdAt String @map("created_at")
+
+  @@map("audit_log")
+}
+
+model SchemaMeta {
+  key   String @id
+  value String
+
+  @@map("schema_meta")
+}

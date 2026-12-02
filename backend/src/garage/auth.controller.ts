@@ -30,14 +30,15 @@ export class AuthController {
   }
 
   @Post('login')
-  login(
+  async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const sessionId = this.garage.openSession(dto.staffId, dto.password);
+    const sessionId = await this.garage.openSession(dto.staffId, dto.password);
     res.setHeader('Set-Cookie', sessionCookie(sessionId));
-    const actor = this.garage.actorBySession(sessionId);
+    const actor = await this.garage.actorBySession(sessionId);
     if (!actor) {
+      await this.garage.closeSession(sessionId);
       throw new UnauthorizedException('Неверный логин или пароль');
     }
     return publicProfile(actor);
@@ -45,12 +46,12 @@ export class AuthController {
 
   @Post('logout')
   @UseGuards(SessionGuard)
-  logout(
+  async logout(
     @Req() req: ActorRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
     const sessionId = readSessionId(req.headers.cookie);
-    if (sessionId) this.garage.closeSession(sessionId);
+    if (sessionId) await this.garage.closeSession(sessionId);
     res.setHeader('Set-Cookie', clearSessionCookie());
     return { ok: true };
   }
