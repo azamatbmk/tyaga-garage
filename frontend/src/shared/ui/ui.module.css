@@ -8,6 +8,11 @@
   font-size: 0.875rem;
 }
 
+.errorText {
+  margin: 0;
+  color: #9b2c2c;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

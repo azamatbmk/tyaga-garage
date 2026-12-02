@@ -1,17 +1,14 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { ROLE_LABEL } from "@/shared/config";
 import { useSession } from "@/shared/model";
 import { ui } from "@/shared/ui";
 import styles from "./login-screen.module.css";
 
 export function LoginScreen() {
-  const { loginStaff, login } = useSession();
-  const [staffId, setStaffId] = useState("");
+  const { login } = useSession();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const selected = staffId || loginStaff[0]?.id || "";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -19,7 +16,7 @@ export function LoginScreen() {
     setPending(true);
     setError("");
     try {
-      await login(selected, String(form.get("password") ?? ""));
+      await login(String(form.get("name") ?? ""), String(form.get("password") ?? ""));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось войти");
     } finally {
@@ -35,24 +32,14 @@ export function LoginScreen() {
         <p className={styles.lead}>Вход для сотрудников ГУП РПВВ</p>
         <label className={styles.field}>
           <span>Сотрудник</span>
-          <select
-            aria-label="Сотрудник"
-            value={selected}
-            onChange={(event) => setStaffId(event.target.value)}
-          >
-            {loginStaff.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name} · {ROLE_LABEL[person.role]}
-              </option>
-            ))}
-          </select>
+          <input name="name" autoComplete="username" required />
         </label>
         <label className={styles.field}>
           <span>Пароль</span>
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
         {error && <p className={styles.error}>{error}</p>}
-        <button className={ui.primaryButton} type="submit" disabled={pending || !selected}>
+        <button className={ui.primaryButton} type="submit" disabled={pending}>
           {pending ? "Входим…" : "Войти"}
         </button>
       </form>

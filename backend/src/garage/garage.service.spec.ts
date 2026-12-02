@@ -358,4 +358,44 @@ describe('GarageService', () => {
     }, TU),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('adds a staff member by the transport chief and accepts the new password', async () => {
+    const chief = asActor('u-transport-chief');
+    const snapshot = await service.createStaff(
+      {
+        name: 'Ирина Гогаева',
+        role: 'dispatcher',
+        branchId: 'b-vlad',
+        password: 'secret-pass',
+      },
+      chief,
+    );
+    expect(snapshot.staff.some((item) => item.name === 'Ирина Гогаева')).toBe(true);
+    expect((await service.actorBySession(await service.openSession('Ирина Гогаева', 'secret-pass')))?.role).toBe(
+      'dispatcher',
+    );
+    await expect(
+      service.createStaff(
+        { name: 'Лишний', role: 'mechanic', branchId: 'b-vlad', password: 'secret-pass' },
+        TU,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    const oldSession = await service.openSession('Алан Бероев', DEMO_PASSWORD);
+    await service.changePassword(
+      { currentPassword: DEMO_PASSWORD, nextPassword: 'fresh-password' },
+      chief,
+      oldSession,
+    );
+    expect(await service.actorBySession(oldSession)).toBeTruthy();
+    await expect(service.openSession('Алан Бероев', DEMO_PASSWORD)).rejects.toThrow(UnauthorizedException);
+    expect(await service.actorBySession(await service.openSession('Алан Бероев', 'fresh-password'))).toBeTruthy();
+
+    const created = snapshot.staff.find((item) => item.name === 'Ирина Гогаева');
+    if (!created) throw new Error('сотрудник не создан');
+    const colleagueSession = await service.openSession('Ирина Гогаева', 'secret-pass');
+    await service.resetStaffPassword(created.id, 'another-pass', chief);
+    expect(await service.actorBySession(colleagueSession)).toBeNull();
+    expect(await service.actorBySession(await service.openSession('Ирина Гогаева', 'another-pass'))).toBeTruthy();
+  });
 });

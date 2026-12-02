@@ -10,8 +10,11 @@ export {
   type WorkspaceSection,
 } from "./navigation";
 export {
+  GUP_SCOPE_ID,
   ROLE_LABEL,
+  STAFF_ROLES,
   TRANSPORT_UNIT_SHORT,
+  isStaffRole,
   isTransportUnitRole,
   workspaceForRole,
   type DemoPersona,

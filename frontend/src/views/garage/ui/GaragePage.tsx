@@ -13,6 +13,7 @@ import { ExportGarageButton } from "@/features/export-garage";
 import { useFinishService } from "@/features/finish-service";
 import { useIssueWaybill, WaybillFormDialog } from "@/features/issue-waybill";
 import { PrintWaybillDialog, usePrintWaybill } from "@/features/print-waybill";
+import { ChangePasswordButton, StaffBoard } from "@/features/manage-staff";
 import { LogoutButton, useRole } from "@/features/switch-role";
 import {
   DISPATCHER_NAV,
@@ -158,7 +159,12 @@ export function GaragePage() {
           onOpenEvents={openEvents}
           onOpenTeam={() => navigate("team")}
           date={snapshot.date}
-          roleSwitcher={<LogoutButton />}
+          roleSwitcher={
+            <>
+              <ChangePasswordButton />
+              <LogoutButton />
+            </>
+          }
         />
         <main className={styles.workspace}>
           <div className={styles.pageHeading}>
@@ -296,7 +302,14 @@ export function GaragePage() {
             />
           )}
           {activeSection === "team" && (
-            <TeamBoard dispatchers={view.dispatchers} fleet={view.fleet} onSelect={setSelected} />
+            <>
+              <StaffBoard
+                staff={view.staff}
+                branches={snapshot.branches}
+                canManage={persona.role === "transport_chief"}
+              />
+              <TeamBoard dispatchers={view.dispatchers} fleet={view.fleet} onSelect={setSelected} />
+            </>
           )}
           {activeSection === "service" && <ServiceBoard fleet={view.fleet} onSelect={setSelected} />}
 

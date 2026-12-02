@@ -94,6 +94,15 @@ export class GarageDatabase {
     await this.prisma.session.deleteMany({ where: { id } });
   }
 
+  async deleteStaffSessions(staffId: string, keepSessionId: string | null) {
+    await this.prisma.session.deleteMany({
+      where: {
+        staffId,
+        ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
+      },
+    });
+  }
+
   async insertAudit(staffId: string, action: string, detail: string, createdAt: string) {
     await this.prisma.auditLog.create({ data: { staffId, action, detail, createdAt } });
   }
@@ -242,7 +251,7 @@ export class GarageDatabase {
     };
   }
 
-  async save(state: GarageDbState) {
+  async save(state: GarageDbState, passwordOverrides?: ReadonlyMap<string, string>) {
     const snapshot = structuredClone(state);
     const hashes = await this.passwordHashes();
     const demoStaff = new Set(DEMO_STAFF.map((item) => item.id));
@@ -253,7 +262,7 @@ export class GarageDatabase {
       initials: item.initials,
       role: item.role,
       branchId: item.branchId,
-      passwordHash: passwordFor(item.id, hashes, demoStaff),
+      passwordHash: passwordFor(item.id, hashes, demoStaff, passwordOverrides),
     }));
     const staffIds = staffRows.map((item) => item.id);
     await this.prisma.$transaction(async (tx) => {
@@ -581,7 +590,14 @@ function initialState(importJson: boolean): GarageDbState {
   };
 }
 
-function passwordFor(id: string, hashes: Map<string, string>, demoStaff: Set<string>) {
+function passwordFor(
+  id: string,
+  hashes: Map<string, string>,
+  demoStaff: Set<string>,
+  overrides?: ReadonlyMap<string, string>,
+) {
+  const override = overrides?.get(id);
+  if (override) return override;
   const existing = hashes.get(id);
   if (existing) return existing;
   if (process.env.NODE_ENV === 'production' && !demoStaff.has(id)) {

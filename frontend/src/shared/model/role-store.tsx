@@ -13,17 +13,10 @@ type SessionUser = {
   workspace: DemoPersona["workspace"];
 };
 
-type LoginStaff = {
-  id: string;
-  name: string;
-  role: StaffRole;
-};
-
 type RoleContextValue = {
   ready: boolean;
   persona: DemoPersona | null;
-  loginStaff: LoginStaff[];
-  login: (staffId: string, password: string) => Promise<void>;
+  login: (name: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -42,7 +35,6 @@ function toPersona(user: SessionUser): DemoPersona {
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [persona, setPersona] = useState<DemoPersona | null>(null);
-  const [loginStaff, setLoginStaff] = useState<LoginStaff[]>([]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -62,25 +54,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!ready || persona) return;
-    let cancelled = false;
-    apiRequest<LoginStaff[]>("/api/auth/staff")
-      .then((staff) => {
-        if (!cancelled) setLoginStaff(staff);
-      })
-      .catch(() => {
-        if (!cancelled) setLoginStaff([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, persona]);
-
-  const login = useCallback(async (staffId: string, password: string) => {
+  const login = useCallback(async (name: string, password: string) => {
     const user = await apiRequest<SessionUser>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ staffId, password }),
+      body: JSON.stringify({ name, password }),
     });
     setPersona(toPersona(user));
   }, []);
@@ -91,8 +68,8 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ready, persona, loginStaff, login, logout }),
-    [ready, persona, loginStaff, login, logout],
+    () => ({ ready, persona, login, logout }),
+    [ready, persona, login, logout],
   );
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;

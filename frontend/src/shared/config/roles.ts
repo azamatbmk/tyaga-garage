@@ -26,10 +26,12 @@ export const TRANSPORT_UNIT_ROLES: readonly StaffRole[] = [
   "transport_chief",
   "transport_deputy",
   "senior_dispatcher",
-] as const;
+];
+
+export const GUP_SCOPE_ID = "gup";
 
 export function isTransportUnitRole(role: StaffRole): boolean {
-  return (TRANSPORT_UNIT_ROLES as readonly string[]).includes(role);
+  return TRANSPORT_UNIT_ROLES.some((item) => item === role);
 }
 
 export function workspaceForRole(role: StaffRole): WorkspaceKind {
@@ -51,3 +53,9 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   mechanic: "Механик",
   master: "Мастер",
 };
+
+export function isStaffRole(value: string): value is StaffRole {
+  return Object.prototype.hasOwnProperty.call(ROLE_LABEL, value);
+}
+
+export const STAFF_ROLES: readonly StaffRole[] = Object.keys(ROLE_LABEL).filter(isStaffRole);

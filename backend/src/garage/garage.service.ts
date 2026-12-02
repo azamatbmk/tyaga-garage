@@ -33,9 +33,11 @@ import { buildGarageExcel, garageExcelFilename } from './garage-excel.js';
 import { actorFromStaff, branchScope, type Actor } from './actor.js';
 import { GarageDatabase } from './garage-db.js';
 import { isGaragePersistEnabled } from './garage-persist.js';
-import { demoPasswordHash, verifyPassword } from './password.js';
+import { demoPasswordHash, hashPassword, verifyPassword } from './password.js';
 import { SESSION_MAX_AGE_SEC } from './session-cookie.js';
 import {
+  GUP_SCOPE_ID,
+  STAFF_ROLES,
   isTransportUnitRole,
   type Branch,
   type Driver,
@@ -100,6 +102,10 @@ function assertOdometer(start: number, end?: number | null) {
   }
 }
 
+function acceptablePassword(password: string) {
+  return password.length >= 8 && password.trim().length >= 8;
+}
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -150,6 +156,7 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
   private db: GarageDatabase | null = null;
   private pendingAudit: { staffId: string; action: string; detail: string } | null = null;
   private readonly memorySessions = new Map<string, { staffId: string; expiresAt: number }>();
+  private readonly passwords = new Map<string, string>();
   /** Очередь мутаций: сохранение в Postgres отдаёт цикл событий. */
   private writeTail: Promise<void> = Promise.resolve();
 
@@ -186,21 +193,9 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     this.db = null;
   }
 
-  listLoginStaff() {
-    return this.staff.map((user) => ({
-      id: user.id,
-      name: user.name,
-      role: user.role,
-    }));
-  }
-
-  async openSession(staffId: string, password: string) {
-    const user = this.staff.find((item) => item.id === staffId);
-    const hash = user
-      ? this.db
-        ? await this.db.passwordHash(user.id)
-        : demoPasswordHash()
-      : null;
+  async openSession(login: string, password: string) {
+    const user = this.findStaff(login);
+    const hash = user ? await this.passwordForLogin(user.id) : null;
     const matches = verifyPassword(password, hash ?? demoPasswordHash());
     if (!user || !hash || !matches) {
       throw new UnauthorizedException('Неверный логин или пароль');
@@ -221,6 +216,40 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     this.memorySessions.delete(sessionId);
   }
 
+  async createStaff(
+    dto: { name: string; role: string; branchId?: string; password: string },
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
+    const release = await this.acquireWrite();
+    try {
+      return await this.createStaffBody(dto, actor);
+    } finally {
+      release();
+    }
+  }
+
+  async changePassword(
+    dto: { currentPassword: string; nextPassword: string },
+    actor: Actor,
+    keepSessionId: string | null,
+  ) {
+    const release = await this.acquireWrite();
+    try {
+      await this.changePasswordBody(dto, actor, keepSessionId);
+    } finally {
+      release();
+    }
+  }
+
+  async resetStaffPassword(staffId: string, password: string, actor: Actor) {
+    const release = await this.acquireWrite();
+    try {
+      await this.resetStaffPasswordBody(staffId, password, actor);
+    } finally {
+      release();
+    }
+  }
+
   async actorBySession(sessionId: string): Promise<Actor | null> {
     const session = this.db
       ? await this.db.readSession(sessionId)
@@ -232,6 +261,125 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     }
     const user = this.staff.find((item) => item.id === session.staffId);
     return user ? actorFromStaff(user) : null;
+  }
+
+  private findStaff(login: string) {
+    const key = login.trim().toLocaleLowerCase('ru-RU');
+    return this.staff.find(
+      (item) => item.id === login || item.name.trim().toLocaleLowerCase('ru-RU') === key,
+    );
+  }
+
+  private async createStaffBody(
+    dto: { name: string; role: string; branchId?: string; password: string },
+    actor: Actor,
+  ): Promise<GarageSnapshot> {
+    if (actor.role !== 'transport_chief') {
+      throw new ForbiddenException('Сотрудников добавляет начальник ТУ');
+    }
+    const name = dto.name.trim();
+    if (name.length < 2) {
+      throw new BadRequestException('Укажите фамилию и имя');
+    }
+    if (!acceptablePassword(dto.password)) {
+      throw new BadRequestException('Пароль должен быть не короче 8 символов');
+    }
+    const role = STAFF_ROLES.find((item) => item === dto.role);
+    if (!role) {
+      throw new BadRequestException('Неизвестная роль');
+    }
+    const branchId = isTransportUnitRole(role) ? GUP_SCOPE_ID : dto.branchId?.trim() ?? '';
+    if (!isTransportUnitRole(role) && !this.branches.some((item) => item.id === branchId)) {
+      throw new BadRequestException('Укажите филиал сотрудника');
+    }
+    const taken = this.staff.some(
+      (item) => item.name.trim().toLocaleLowerCase('ru-RU') === name.toLocaleLowerCase('ru-RU'),
+    );
+    if (taken) {
+      throw new BadRequestException('Сотрудник с таким именем уже есть');
+    }
+    const id = `u-${randomBytes(4).toString('hex')}`;
+    this.staff = [
+      ...this.staff,
+      { id, name, initials: initialsFromName(name), role, branchId },
+    ];
+    this.passwords.set(id, hashPassword(dto.password));
+    this.record(actor, 'Новый сотрудник', name, 'ready', branchId);
+    try {
+      return await this.commit(actor);
+    } catch (error) {
+      this.passwords.delete(id);
+      throw error;
+    }
+  }
+
+  private async changePasswordBody(
+    dto: { currentPassword: string; nextPassword: string },
+    actor: Actor,
+    keepSessionId: string | null,
+  ) {
+    if (!acceptablePassword(dto.nextPassword)) {
+      throw new BadRequestException('Новый пароль должен быть не короче 8 символов');
+    }
+    if (dto.nextPassword === dto.currentPassword) {
+      throw new BadRequestException('Новый пароль совпадает с текущим');
+    }
+    const currentHash = await this.passwordForLogin(actor.id);
+    if (!currentHash || !verifyPassword(dto.currentPassword, currentHash)) {
+      throw new UnauthorizedException('Неверный текущий пароль');
+    }
+    const previous = this.passwords.get(actor.id);
+    this.passwords.set(actor.id, hashPassword(dto.nextPassword));
+    this.rememberAudit(actor, 'Сменён пароль', actor.name);
+    try {
+      await this.commit(actor);
+    } catch (error) {
+      if (previous) this.passwords.set(actor.id, previous);
+      else this.passwords.delete(actor.id);
+      throw error;
+    }
+    await this.dropOtherSessions(actor.id, keepSessionId);
+  }
+
+  private async resetStaffPasswordBody(staffId: string, password: string, actor: Actor) {
+    if (actor.role !== 'transport_chief') {
+      throw new ForbiddenException('Пароль сотрудника меняет начальник ТУ');
+    }
+    if (staffId === actor.id) {
+      throw new BadRequestException('Свой пароль меняйте в шапке');
+    }
+    const user = this.staff.find((item) => item.id === staffId);
+    if (!user) {
+      throw new NotFoundException('Сотрудник не найден');
+    }
+    if (!acceptablePassword(password)) {
+      throw new BadRequestException('Пароль должен быть не короче 8 символов');
+    }
+    const previous = this.passwords.get(user.id);
+    this.passwords.set(user.id, hashPassword(password));
+    this.rememberAudit(actor, 'Сброшен пароль', user.name);
+    try {
+      await this.commit(actor);
+    } catch (error) {
+      if (previous) this.passwords.set(user.id, previous);
+      else this.passwords.delete(user.id);
+      throw error;
+    }
+    await this.dropOtherSessions(user.id, null);
+  }
+
+  private async dropOtherSessions(staffId: string, keepSessionId: string | null) {
+    for (const [id, row] of this.memorySessions) {
+      if (row.staffId === staffId && id !== keepSessionId) this.memorySessions.delete(id);
+    }
+    if (this.db) await this.db.deleteStaffSessions(staffId, keepSessionId);
+  }
+
+  private async passwordForLogin(staffId: string) {
+    const known = this.passwords.get(staffId);
+    if (known) return known;
+    if (this.db) return this.db.passwordHash(staffId);
+    return demoPasswordHash();
   }
 
   private memorySession(sessionId: string) {
@@ -762,18 +910,21 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
   private async commit(actor?: Actor): Promise<GarageSnapshot> {
     if (this.db) {
       try {
-        await this.db.save({
-          branches: this.branches,
-          staff: this.staff,
-          fleet: this.fleet,
-          jobs: this.jobs,
-          requests: this.requests,
-          events: this.events,
-          drivers: this.drivers,
-          waybills: this.waybills,
-          timesheet: this.timesheet,
-          fuelings: this.fuelings,
-        });
+        await this.db.save(
+          {
+            branches: this.branches,
+            staff: this.staff,
+            fleet: this.fleet,
+            jobs: this.jobs,
+            requests: this.requests,
+            events: this.events,
+            drivers: this.drivers,
+            waybills: this.waybills,
+            timesheet: this.timesheet,
+            fuelings: this.fuelings,
+          },
+          this.passwords,
+        );
       } catch (error) {
         try {
           this.applyState(await this.db.load());
@@ -793,6 +944,10 @@ export class GarageService implements OnModuleInit, OnModuleDestroy {
     }
     this.pendingAudit = null;
     return this.getSnapshot(actor);
+  }
+
+  private rememberAudit(actor: Actor, title: string, detail: string) {
+    this.pendingAudit = { staffId: actor.id, action: title, detail };
   }
 
   private record(

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { filterSnapshotByBranch, useGarage } from "@/entities/garage";
 import { RequestCard } from "@/entities/request";
+import { ChangePasswordButton } from "@/features/manage-staff";
 import { LogoutButton, useRole } from "@/features/switch-role";
 import { BRANCH_NAV, PAGE_COPY, ROLE_LABEL, type WorkspaceSection } from "@/shared/config";
 import { Tabs, ui } from "@/shared/ui";
@@ -68,7 +69,12 @@ export function BranchControlPage() {
           onOpenEvents={() => undefined}
           date={snapshot.date}
           showEvents={false}
-          roleSwitcher={<LogoutButton />}
+          roleSwitcher={
+            <>
+              <ChangePasswordButton />
+              <LogoutButton />
+            </>
+          }
         />
         <main className={styles.workspace}>
           <div className={styles.pageHeading}>
