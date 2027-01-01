@@ -1,7 +1,8 @@
-import { IsString, MinLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
 
 export class ResetStaffPasswordDto {
   @IsString()
   @MinLength(8)
-  password: string;
+  @MaxLength(256)
+  declare password: string;
 }

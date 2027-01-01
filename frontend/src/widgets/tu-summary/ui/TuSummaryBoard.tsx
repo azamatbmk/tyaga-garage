@@ -9,7 +9,7 @@ import type { RequestItem } from "@/entities/request";
 import type { Vehicle } from "@/entities/vehicle";
 import { formatTime } from "@/shared/lib";
 import { ui } from "@/shared/ui";
-import panels from "@/shared/styles/panels.module.css";
+import { panels as panels } from "@/shared/styles";
 import styles from "./tu-summary.module.css";
 
 export function TuSummaryBoard({

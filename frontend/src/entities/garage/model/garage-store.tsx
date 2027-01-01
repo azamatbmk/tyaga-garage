@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useSession } from "@/shared/model";
 import { getGarage } from "../api/get-garage";
 import type { GarageSnapshot } from "./types";
 
@@ -14,20 +13,10 @@ type GarageContextValue = {
 const GarageContext = createContext<GarageContextValue | null>(null);
 
 export function GarageProvider({ children }: { children: React.ReactNode }) {
-  const { persona, ready } = useSession();
-  const staffId = persona?.staffId ?? null;
   const [snapshot, setSnapshot] = useState<GarageSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [trackedStaffId, setTrackedStaffId] = useState<string | null>(staffId);
-
-  if (staffId !== trackedStaffId) {
-    setTrackedStaffId(staffId);
-    setSnapshot(null);
-    setError(null);
-  }
 
   useEffect(() => {
-    if (!ready || !staffId) return;
     let cancelled = false;
     getGarage()
       .then((next) => {
@@ -39,7 +28,7 @@ export function GarageProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [ready, staffId]);
+  }, []);
 
   const value = useMemo(
     () => ({ snapshot, error, setSnapshot }),

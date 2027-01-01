@@ -1,5 +1,4 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 
 export type WaybillWriteBody = {
   requestId: number;
@@ -10,8 +9,8 @@ export type WaybillWriteBody = {
   messageKind?: "городское" | "пригородное" | "междугородное";
 };
 
-export function createWaybill(body: WaybillWriteBody) {
-  return apiRequest<GarageSnapshot>("/api/waybills", {
+export function createWaybill(body: WaybillWriteBody & { expectedMileage: number | null }) {
+  return garageRequest("/api/waybills", {
     method: "POST",
     body: JSON.stringify(body),
   });

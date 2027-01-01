@@ -1,11 +1,11 @@
 "use client";
 
 import { LoginScreen } from "@/features/sign-in";
-import { useSession } from "@/features/switch-role";
+import { useSession } from "@/entities/session";
 import { ApplicantPage } from "@/views/applicant";
 import { BranchControlPage } from "@/views/branch-control";
 import { GaragePage } from "@/views/garage";
-import styles from "@/shared/styles/layout.module.css";
+import { layout as styles } from "@/shared/styles";
 
 export default function Home() {
   const { persona, ready } = useSession();

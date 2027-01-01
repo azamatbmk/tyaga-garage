@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { useSession } from "@/shared/model";
+import { useSession } from "@/entities/session";
 import { ui } from "@/shared/ui";
 import styles from "./login-screen.module.css";
 

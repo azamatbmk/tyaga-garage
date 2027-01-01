@@ -2,7 +2,7 @@ import { Fuel } from "lucide-react";
 import type { Fueling } from "@/entities/garage";
 import type { Vehicle } from "@/entities/vehicle";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 const SOURCE_LABEL = {
   cheque: "Чек",
@@ -16,7 +16,7 @@ export function FuelBoard({ fuelings, fleet }: { fuelings: Fueling[]; fleet: Veh
     <>
       <div className={styles.requestsToolbar}>
         <span className={ui.muted}>
-          Сентябрь 2026 · всего {totalLiters.toLocaleString("ru-RU")} л · отчёт за месяц
+          Всего заправлено за весь период · {totalLiters.toLocaleString("ru-RU")} л
         </span>
       </div>
       {fuelings.length === 0 ? (

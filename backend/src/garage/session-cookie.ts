@@ -1,12 +1,13 @@
 export const SESSION_COOKIE = 'tyaga_session';
 export const SESSION_MAX_AGE_SEC = 60 * 60 * 12;
 
-export function sessionCookie(id: string) {
-  return `${SESSION_COOKIE}=${id}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_SEC}`;
+export function sessionCookie(id: string, maxAge = SESSION_MAX_AGE_SEC) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${id}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
 export function clearSessionCookie() {
-  return `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+  return sessionCookie('', 0);
 }
 
 export function readSessionId(cookieHeader: string | undefined) {

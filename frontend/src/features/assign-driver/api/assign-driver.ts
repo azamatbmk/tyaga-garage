@@ -1,8 +1,7 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 
 export function assignDriver(vehicleId: string, driverId: string) {
-  return apiRequest<GarageSnapshot>(`/api/fleet/${vehicleId}/assign-driver`, {
+  return garageRequest(`/api/fleet/${encodeURIComponent(vehicleId)}/assign-driver`, {
     method: "POST",
     body: JSON.stringify({ driverId }),
   });

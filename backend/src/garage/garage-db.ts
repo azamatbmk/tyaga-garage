@@ -1,5 +1,7 @@
-import { Prisma, PrismaClient } from '@prisma/client';
-import { demoPasswordHash, hashPassword } from './password.js';
+import { randomUUID } from 'node:crypto';
+import { ConflictException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import { DEMO_PASSWORD, demoPasswordHash, hashPassword } from './password.js';
 import { defaultGarageDataPath, loadGarageState } from './garage-persist.js';
 import {
   DEMO_BRANCHES,
@@ -49,23 +51,53 @@ export type GarageDbState = {
   fuelings: Fueling[];
 };
 
+export type InspectionFile = {
+  id: string;
+  vehicleId: string;
+  mime: string;
+  content: Uint8Array<ArrayBuffer>;
+  uploadedBy: string;
+};
+
 export class GarageDatabase {
+  readInspection(id: string) {
+    return this.prisma.inspectionFile.findUnique({
+      where: { id },
+      select: { content: true, mime: true },
+    });
+  }
+
   private readonly prisma = new PrismaClient();
+  private revision: string | null = null;
 
   async open(options?: { importJson?: boolean }) {
     await this.prisma.$connect();
     if ((await this.meta('seeded')) !== '1') {
-      await this.save(initialState(options?.importJson === true));
-      try {
-        await this.prisma.schemaMeta.create({ data: { key: 'seeded', value: '1' } });
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
+      if ((await this.prisma.staff.count()) || (await this.prisma.branch.count())) {
+        throw new Error('В непустой базе отсутствует отметка инициализации');
+      }
+      const production = process.env.NODE_ENV === 'production';
+      if (production || process.env.GARAGE_PURGE_DEMO === '1') {
+        await this.initializeAdmin(production);
+      } else {
+        const state = initialState(options?.importJson === true);
+        const passwords = new Map(state.staff.map(({ id }) => [id, demoPasswordHash()]));
+        await this.save(state, passwords, { seed: true });
       }
     }
-    await this.fillMissingPasswords();
-    await this.fillMissingDocuments();
+    if (process.env.NODE_ENV === 'production') {
+      // Не удаляем рабочие данные при переключении окружения.
+      const ids = DEMO_STAFF.map(({ id }) => id);
+      if (await this.prisma.staff.count({ where: { id: { in: ids } } })) {
+        throw new Error('В production нельзя использовать базу с демо-сотрудниками');
+      }
+    }
+    await this.prisma.schemaMeta.upsert({
+      where: { key: 'revision' },
+      create: { key: 'revision', value: randomUUID() },
+      update: {},
+    });
     await this.fillWaybillNumbers();
-    await this.purgeDemoContent();
   }
 
   async close() {
@@ -80,8 +112,17 @@ export class GarageDatabase {
     return row?.passwordHash || null;
   }
 
-  async createSession(id: string, staffId: string, expiresAt: string) {
-    await this.prisma.session.create({ data: { id, staffId, expiresAt } });
+  async createSession(id: string, staffId: string, expiresAt: string, verifiedHash: string) {
+    await this.prisma.$transaction(async (tx) => {
+      // Не выдаём сеанс, если между проверкой и записью сменился пароль.
+      const user = await tx.staff.updateMany({
+        where: { id: staffId, passwordHash: verifiedHash },
+        data: { passwordHash: verifiedHash },
+      });
+      if (!user.count) throw new ConflictException('Пароль изменился. Войдите заново.');
+      await tx.session.deleteMany({ where: { expiresAt: { lte: new Date().toISOString() } } });
+      await tx.session.create({ data: { id, staffId, expiresAt } });
+    });
   }
 
   async readSession(id: string) {
@@ -94,22 +135,22 @@ export class GarageDatabase {
     await this.prisma.session.deleteMany({ where: { id } });
   }
 
-  async deleteStaffSessions(staffId: string, keepSessionId: string | null) {
-    await this.prisma.session.deleteMany({
-      where: {
-        staffId,
-        ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
-      },
-    });
-  }
-
-  async insertAudit(staffId: string, action: string, detail: string, createdAt: string) {
-    await this.prisma.auditLog.create({ data: { staffId, action, detail, createdAt } });
-  }
-
   async load(): Promise<GarageDbState> {
-    const [branches, staff, drivers, fleet, requests, waybills, jobs, events, timesheet, fuelings] =
-      await Promise.all([
+    const [
+      revision,
+      branches,
+      staff,
+      drivers,
+      fleet,
+      requests,
+      waybills,
+      jobs,
+      events,
+      timesheet,
+      fuelings,
+    ] = await this.prisma.$transaction(
+      [
+        this.prisma.schemaMeta.findUniqueOrThrow({ where: { key: 'revision' } }),
         this.prisma.branch.findMany({ orderBy: { sortOrder: 'asc' } }),
         this.prisma.staff.findMany({ orderBy: { sortOrder: 'asc' } }),
         this.prisma.driver.findMany({ orderBy: { sortOrder: 'asc' } }),
@@ -120,9 +161,11 @@ export class GarageDatabase {
         this.prisma.garageEvent.findMany({ orderBy: { sortOrder: 'asc' } }),
         this.prisma.timesheetEntry.findMany({ orderBy: { sortOrder: 'asc' } }),
         this.prisma.fueling.findMany({ orderBy: { sortOrder: 'asc' } }),
-      ]);
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
 
-    return {
+    const state: GarageDbState = {
       branches: branches.map((item) => ({
         id: item.id,
         name: item.name,
@@ -164,6 +207,8 @@ export class GarageDatabase {
         hours: item.hours,
         capacity: item.capacity,
         inspectionExpiresAt: item.inspectionExpiresAt,
+        inspectionId: item.inspectionId ?? undefined,
+        mileage: item.mileage ?? undefined,
       })),
       requests: requests.map((item) => ({
         id: item.id,
@@ -235,6 +280,9 @@ export class GarageDatabase {
         id: item.id,
         driverId: item.driverId,
         month: item.month,
+        workDate: item.workDate ?? undefined,
+        branchId: item.branchId ?? undefined,
+        driverName: item.driverName ?? undefined,
         requestId: item.requestId ?? undefined,
         hours: item.hours,
         type: readOneOf(item.type, TIMESHEET_TYPES, 'Неизвестный тип табеля'),
@@ -249,37 +297,81 @@ export class GarageDatabase {
         amount: item.amount ?? undefined,
       })),
     };
+    this.revision = revision.value;
+    return state;
   }
 
-  async save(state: GarageDbState, passwordOverrides?: ReadonlyMap<string, string>) {
+  async save(
+    state: GarageDbState,
+    passwordOverrides: ReadonlyMap<string, string>,
+    options: {
+      seed?: boolean;
+      inspection?: InspectionFile;
+      audit?: { staffId: string; action: string; detail: string } | null;
+      revoke?: { staffId: string; keepSessionId: string | null };
+    },
+  ) {
     const snapshot = structuredClone(state);
-    const hashes = await this.passwordHashes();
-    const demoStaff = new Set(DEMO_STAFF.map((item) => item.id));
-    const staffRows = snapshot.staff.map((item, sortOrder) => ({
-      id: item.id,
-      sortOrder,
-      name: item.name,
-      initials: item.initials,
-      role: item.role,
-      branchId: item.branchId,
-      passwordHash: passwordFor(item.id, hashes, demoStaff, passwordOverrides),
-    }));
-    const staffIds = staffRows.map((item) => item.id);
+    const revision = randomUUID();
     await this.prisma.$transaction(async (tx) => {
-      await tx.fueling.deleteMany();
-      await tx.timesheetEntry.deleteMany();
-      await tx.job.deleteMany();
-      await tx.garageEvent.deleteMany();
-      await tx.waybill.deleteMany();
-      await tx.request.deleteMany();
-      await tx.vehicle.deleteMany();
-      await tx.driver.deleteMany();
-      await tx.staff.deleteMany();
-      await tx.branch.deleteMany();
-      await tx.session.deleteMany(
-        staffIds.length ? { where: { staffId: { notIn: staffIds } } } : undefined,
-      );
-
+      if (options.seed) {
+        await tx.schemaMeta.create({ data: { key: 'seeded', value: '1' } });
+      } else {
+        if (!this.revision) throw new Error('Сначала загрузите снимок гаража');
+        const result = await tx.schemaMeta.updateMany({
+          where: { key: 'revision', value: this.revision },
+          data: { value: revision },
+        });
+        if (!result.count)
+          throw new ConflictException('Данные изменились. Обновите страницу и повторите.');
+      }
+      const existing = await tx.staff.findMany({ select: { id: true, passwordHash: true } });
+      const hashes = new Map(existing.map(({ id, passwordHash }) => [id, passwordHash]));
+      const staffRows = snapshot.staff.map((item, sortOrder) => ({
+        id: item.id,
+        sortOrder,
+        name: item.name,
+        initials: item.initials,
+        role: item.role,
+        branchId: item.branchId,
+        passwordHash: passwordOverrides.get(item.id) ?? hashes.get(item.id) ?? null,
+      }));
+      const staffIds = staffRows.map((item) => item.id);
+      if (options.inspection) {
+        const file = options.inspection;
+        await tx.inspectionFile.upsert({
+          where: { vehicleId: file.vehicleId },
+          create: file,
+          update: { ...file, uploadedAt: new Date() },
+        });
+      }
+      if (options.audit) {
+        await tx.auditLog.create({
+          data: { ...options.audit, createdAt: new Date().toISOString() },
+        });
+      }
+      if (options.revoke) {
+        const { staffId, keepSessionId } = options.revoke;
+        await tx.session.deleteMany({
+          where: { staffId, ...(keepSessionId ? { id: { not: keepSessionId } } : {}) },
+        });
+      }
+      // При первичной загрузке не удаляем уже существующие записи.
+      if (!options.seed) {
+        await tx.fueling.deleteMany();
+        await tx.timesheetEntry.deleteMany();
+        await tx.job.deleteMany();
+        await tx.garageEvent.deleteMany();
+        await tx.waybill.deleteMany();
+        await tx.request.deleteMany();
+        await tx.vehicle.deleteMany();
+        await tx.driver.deleteMany();
+        await tx.staff.deleteMany();
+        await tx.branch.deleteMany();
+        await tx.session.deleteMany(
+          staffIds.length ? { where: { staffId: { notIn: staffIds } } } : undefined,
+        );
+      }
       if (snapshot.branches.length) {
         await tx.branch.createMany({
           data: snapshot.branches.map((item, sortOrder) => ({
@@ -330,6 +422,8 @@ export class GarageDatabase {
             hours: item.hours,
             capacity: item.capacity,
             inspectionExpiresAt: item.inspectionExpiresAt,
+            inspectionId: item.inspectionId ?? null,
+            mileage: item.mileage ?? null,
           })),
         });
       }
@@ -426,6 +520,9 @@ export class GarageDatabase {
             sortOrder,
             driverId: item.driverId,
             month: item.month,
+            workDate: item.workDate ?? null,
+            branchId: item.branchId ?? null,
+            driverName: item.driverName ?? null,
             requestId: item.requestId ?? null,
             hours: item.hours,
             type: item.type,
@@ -447,62 +544,12 @@ export class GarageDatabase {
         });
       }
     });
-  }
-
-  private async passwordHashes() {
-    const rows = await this.prisma.staff.findMany({
-      select: { id: true, passwordHash: true },
-    });
-    const hashes = new Map<string, string>();
-    for (const row of rows) {
-      if (row.passwordHash) hashes.set(row.id, row.passwordHash);
-    }
-    return hashes;
+    if (!options.seed) this.revision = revision;
   }
 
   private async meta(key: string) {
     const row = await this.prisma.schemaMeta.findUnique({ where: { key } });
     return row?.value;
-  }
-
-  private async fillMissingPasswords() {
-    if (process.env.NODE_ENV === 'production') return;
-    await this.prisma.staff.updateMany({
-      where: { OR: [{ passwordHash: null }, { passwordHash: '' }] },
-      data: { passwordHash: demoPasswordHash() },
-    });
-  }
-
-  private async fillMissingDocuments() {
-    for (const driver of INITIAL_DRIVERS) {
-      await this.prisma.driver.updateMany({
-        where: { id: driver.id, licenseExpiresAt: '' },
-        data: { licenseExpiresAt: driver.licenseExpiresAt },
-      });
-      await this.prisma.driver.updateMany({
-        where: { id: driver.id, medicalExamExpiresAt: '' },
-        data: { medicalExamExpiresAt: driver.medicalExamExpiresAt },
-      });
-    }
-    await this.prisma.driver.updateMany({
-      where: { licenseExpiresAt: '' },
-      data: { licenseExpiresAt: '2028-01-01' },
-    });
-    await this.prisma.driver.updateMany({
-      where: { medicalExamExpiresAt: '' },
-      data: { medicalExamExpiresAt: '2028-01-01' },
-    });
-
-    for (const vehicle of INITIAL_FLEET) {
-      await this.prisma.vehicle.updateMany({
-        where: { id: vehicle.id, inspectionExpiresAt: '' },
-        data: { inspectionExpiresAt: vehicle.inspectionExpiresAt },
-      });
-    }
-    await this.prisma.vehicle.updateMany({
-      where: { inspectionExpiresAt: '' },
-      data: { inspectionExpiresAt: '2028-01-01' },
-    });
   }
 
   private async fillWaybillNumbers() {
@@ -525,87 +572,50 @@ export class GarageDatabase {
     }
   }
 
-  /** Убирает вымышленных сотрудников и технику, если в базе ещё только они. */
-  private async purgeDemoContent() {
-    if (process.env.NODE_ENV !== 'production' && process.env.GARAGE_PURGE_DEMO !== '1') {
-      return;
+  private async initializeAdmin(production: boolean) {
+    const password = process.env.GARAGE_ADMIN_PASSWORD?.trim() || (production ? '' : DEMO_PASSWORD);
+    if (
+      password.length < 8 ||
+      password.length > 256 ||
+      (production && password === DEMO_PASSWORD)
+    ) {
+      throw new Error(
+        'Задайте GARAGE_ADMIN_PASSWORD — пароль первого администратора (8–256 символов)',
+      );
     }
-    if ((await this.meta('demo_purged')) === '1') return;
-
-    const demoIds = new Set(DEMO_STAFF.map((item) => item.id));
-    const staff = await this.prisma.staff.findMany({ select: { id: true } });
-    const onlyDemo = staff.length > 0 && staff.every((row) => demoIds.has(row.id));
-    const creatingAdmin = onlyDemo || staff.length === 0;
-    const configured = process.env.GARAGE_ADMIN_PASSWORD?.trim() || '';
-    if (creatingAdmin && process.env.NODE_ENV === 'production' && !configured) {
-      throw new Error('Задайте GARAGE_ADMIN_PASSWORD — пароль первого администратора');
-    }
-    const password = configured || 'tyaga-demo';
-
+    const passwordHash = hashPassword(password);
     await this.prisma.$transaction(async (tx) => {
-      if (onlyDemo || staff.length === 0) {
-        await tx.fueling.deleteMany();
-        await tx.timesheetEntry.deleteMany();
-        await tx.job.deleteMany();
-        await tx.garageEvent.deleteMany();
-        await tx.waybill.deleteMany();
-        await tx.request.deleteMany();
-        await tx.vehicle.deleteMany();
-        await tx.driver.deleteMany();
-        await tx.session.deleteMany();
-        await tx.auditLog.deleteMany();
-        await tx.staff.deleteMany();
-        await tx.staff.create({
-          data: {
-            id: 'u-admin',
-            sortOrder: 0,
-            name: 'Администратор',
-            initials: 'АД',
-            role: 'transport_chief',
-            branchId: GUP_SCOPE_ID,
-            passwordHash: hashPassword(password),
-          },
-        });
-      }
-      await tx.schemaMeta.deleteMany({ where: { key: 'demo_purged' } });
-      await tx.schemaMeta.create({ data: { key: 'demo_purged', value: '1' } });
+      await tx.schemaMeta.create({ data: { key: 'seeded', value: '1' } });
+      await tx.branch.createMany({
+        data: DEMO_BRANCHES.map((branch, sortOrder) => ({ ...branch, sortOrder })),
+      });
+      await tx.staff.create({
+        data: {
+          id: 'u-admin',
+          sortOrder: 0,
+          name: 'Администратор',
+          initials: 'АД',
+          role: 'transport_chief',
+          branchId: GUP_SCOPE_ID,
+          passwordHash,
+        },
+      });
     });
   }
 }
 
 function initialState(importJson: boolean): GarageDbState {
   const saved = importJson ? loadGarageState(defaultGarageDataPath()) : null;
-  const useSaved = Boolean(saved && !(saved.fleet.length === 0 && INITIAL_FLEET.length > 0));
   return {
     branches: DEMO_BRANCHES,
     staff: DEMO_STAFF,
-    drivers: useSaved && saved ? saved.drivers : INITIAL_DRIVERS,
-    fleet: useSaved && saved ? saved.fleet : INITIAL_FLEET,
-    jobs: useSaved && saved ? saved.jobs : INITIAL_JOBS,
-    requests: useSaved && saved ? saved.requests : INITIAL_REQUESTS,
-    events: useSaved && saved ? saved.events : INITIAL_EVENTS,
-    waybills: useSaved && saved ? saved.waybills : INITIAL_WAYBILLS,
-    timesheet: useSaved && saved ? saved.timesheet : INITIAL_TIMESHEET,
-    fuelings: useSaved && saved ? saved.fuelings : INITIAL_FUELINGS,
+    drivers: saved ? saved.drivers : INITIAL_DRIVERS,
+    fleet: saved ? saved.fleet : INITIAL_FLEET,
+    jobs: saved ? saved.jobs : INITIAL_JOBS,
+    requests: saved ? saved.requests : INITIAL_REQUESTS,
+    events: saved ? saved.events : INITIAL_EVENTS,
+    waybills: saved ? saved.waybills : INITIAL_WAYBILLS,
+    timesheet: saved ? saved.timesheet : INITIAL_TIMESHEET,
+    fuelings: saved ? saved.fuelings : INITIAL_FUELINGS,
   };
-}
-
-function passwordFor(
-  id: string,
-  hashes: Map<string, string>,
-  demoStaff: Set<string>,
-  overrides?: ReadonlyMap<string, string>,
-) {
-  const override = overrides?.get(id);
-  if (override) return override;
-  const existing = hashes.get(id);
-  if (existing) return existing;
-  if (process.env.NODE_ENV === 'production' && !demoStaff.has(id)) {
-    throw new Error(`Нет пароля у сотрудника ${id}`);
-  }
-  return demoPasswordHash();
-}
-
-function isUniqueViolation(error: unknown) {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }

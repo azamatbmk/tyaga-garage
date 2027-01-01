@@ -4,13 +4,14 @@ import { useState } from "react";
 import { filterSnapshotByBranch, useGarage } from "@/entities/garage";
 import { RequestCard } from "@/entities/request";
 import { ChangePasswordButton } from "@/features/manage-staff";
-import { LogoutButton, useRole } from "@/features/switch-role";
+import { LogoutButton } from "@/features/switch-role";
+import { useRole } from "@/entities/session";
 import { BRANCH_NAV, PAGE_COPY, ROLE_LABEL, type WorkspaceSection } from "@/shared/config";
 import { Tabs, ui } from "@/shared/ui";
 import { Header } from "@/widgets/header";
 import { Sidebar } from "@/widgets/sidebar";
-import styles from "@/shared/styles/layout.module.css";
-import panelStyles from "@/shared/styles/panels.module.css";
+import { layout as styles } from "@/shared/styles";
+import { panels as panelStyles } from "@/shared/styles";
 
 export function BranchControlPage() {
   const { snapshot, error } = useGarage();
@@ -94,7 +95,7 @@ export function BranchControlPage() {
           <div className={panelStyles.requestsToolbar}>
             <Tabs
               value={filter}
-              onChange={(value) => setFilter(value as "all" | "pending" | "assigned")}
+              onChange={setFilter}
               tabs={[
                 { value: "all", label: "Все", count: branchRequests.length },
                 { value: "pending", label: "В очереди", count: pending.length },

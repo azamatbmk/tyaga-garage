@@ -1,11 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   EVENT_TYPES,
   FUEL_SOURCES,
@@ -36,7 +30,7 @@ export type PersistedGarageState = {
   fuelings: Fueling[];
 };
 
-/** Файл локального хранилища (рядом с cwd при `npm run start:dev` из backend/) */
+/** Источник импорта при первом запуске демонстрационной базы. */
 export function defaultGarageDataPath() {
   return (
     process.env.GARAGE_DATA_PATH?.trim() ||
@@ -45,9 +39,12 @@ export function defaultGarageDataPath() {
 }
 
 export function isGaragePersistEnabled() {
-  if (process.env.GARAGE_PERSIST === '0') return false;
-  if (process.env.VITEST === 'true') return false;
-  return true;
+  if (process.env.NODE_ENV === 'production') return true;
+  if (process.env.VITEST === 'true') {
+    return process.env.GARAGE_PERSIST === '1' && Boolean(process.env.GARAGE_TEST_DATABASE_URL) &&
+      process.env.DATABASE_URL === process.env.GARAGE_TEST_DATABASE_URL;
+  }
+  return process.env.GARAGE_PERSIST !== '0';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,17 +69,18 @@ export function loadGarageState(path: string): PersistedGarageState | null {
     }
     if (fleet.length > 0 && drivers.length === 0) return null;
 
+    for (const vehicle of fleet) {
+      const sheet = waybills.find((item) => item.vehicleId === vehicle.id);
+      if (sheet) vehicle.mileage ??= sheet.odometerEnd ?? sheet.odometerStart;
+    }
+    for (const entry of timesheet) {
+      entry.branchId ??= requests.find((r) => r.id === entry.requestId)?.branchId;
+      entry.driverName ??= drivers.find((d) => d.id === entry.driverId)?.fullName;
+    }
     return { fleet, jobs, requests, events, drivers, waybills, timesheet, fuelings };
   } catch {
     return null;
   }
-}
-
-export function saveGarageState(path: string, state: PersistedGarageState) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-  renameSync(tmp, path);
 }
 
 function parseList<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
@@ -198,6 +196,8 @@ function parseVehicle(value: unknown): Vehicle | null {
   const fuel = finite(value, 'fuel');
   const hours = finite(value, 'hours');
   const capacity = text(value, 'capacity');
+  const mileage = optionalFinite(value, 'mileage');
+  if (mileage === null || (mileage !== undefined && (!Number.isInteger(mileage) || mileage < 0 || mileage > 99_999_999))) return null;
   const inspectionExpiresAt = textOrEmpty(value, 'inspectionExpiresAt');
   if (
     !id ||
@@ -230,6 +230,7 @@ function parseVehicle(value: unknown): Vehicle | null {
     hours,
     capacity,
     inspectionExpiresAt,
+    mileage,
   };
 }
 
@@ -310,6 +311,10 @@ function parseTimesheet(value: unknown): TimesheetEntry | null {
   const id = text(value, 'id');
   const driverId = text(value, 'driverId');
   const month = text(value, 'month');
+  const workDate = optionalText(value, 'workDate');
+  const branchId = optionalText(value, 'branchId');
+  const driverName = optionalText(value, 'driverName');
+  if (workDate === null || branchId === null || driverName === null) return null;
   const requestId = optionalFinite(value, 'requestId');
   const hours = finite(value, 'hours');
   const type = choice(value, 'type', TIMESHEET_TYPES);
@@ -317,7 +322,7 @@ function parseTimesheet(value: unknown): TimesheetEntry | null {
   if (!id || driverId === null || month === null || requestId === null || hours === null || type === null || note === null) {
     return null;
   }
-  return { id, driverId, month, requestId, hours, type, note };
+  return { id, driverId, month, requestId, hours, type, note, branchId, workDate, driverName };
 }
 
 function parseFueling(value: unknown): Fueling | null {

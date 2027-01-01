@@ -8,8 +8,9 @@ import { updateWaybill } from "../api/update-waybill";
 import type { WaybillFormValues } from "./types";
 
 export function useIssueWaybill() {
-  const { setSnapshot } = useGarage();
+  const { snapshot, setSnapshot } = useGarage();
   const { showToast } = useToast();
+  const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"create" | "edit">("create");
   const [editing, setEditing] = useState<Waybill | null>(null);
@@ -34,6 +35,7 @@ export function useIssueWaybill() {
   }
 
   async function submit(values: WaybillFormValues) {
+    if (pending) return;
     const odometerStart = Number(values.odometerStart);
     const odometerEndRaw = values.odometerEnd.trim();
     const odometerEnd = odometerEndRaw === "" ? null : Number(odometerEndRaw);
@@ -42,7 +44,7 @@ export function useIssueWaybill() {
       showToast({ kind: "error", title: "Выберите назначенную заявку" });
       return;
     }
-    if (!Number.isInteger(odometerStart) || odometerStart < 0) {
+    if (!values.odometerStart.trim() || !Number.isInteger(odometerStart) || odometerStart < 0) {
       showToast({ kind: "error", title: "Укажите целое число километража при выпуске" });
       return;
     }
@@ -51,24 +53,28 @@ export function useIssueWaybill() {
       return;
     }
 
+    setPending(true);
     try {
-      const next =
-        mode === "create"
-          ? await createWaybill({
-              requestId: values.requestId,
-              validFrom: values.validFrom,
-              validTo: values.validTo,
-              odometerStart,
-              odometerEnd,
-              messageKind: values.messageKind,
-            })
-          : await updateWaybill(editing!.id, {
-              validFrom: values.validFrom,
-              validTo: values.validTo,
-              odometerStart,
-              odometerEnd,
-              messageKind: values.messageKind,
-            });
+      const body = {
+        validFrom: values.validFrom,
+        validTo: values.validTo,
+        odometerStart,
+        odometerEnd,
+        messageKind: values.messageKind,
+      };
+      const request = snapshot?.requests.find((item) => item.id === values.requestId);
+      const vehicle = snapshot?.fleet.find((item) => item.id === request?.assigned);
+      const next = editing
+        ? await updateWaybill(editing.id, {
+            ...body,
+            expectedOdometerStart: editing.odometerStart,
+            expectedOdometerEnd: editing.odometerEnd ?? null,
+          })
+        : await createWaybill({
+            ...body,
+            requestId: values.requestId,
+            expectedMileage: vehicle?.mileage ?? null,
+          });
       setSnapshot(next);
       close();
       showToast({
@@ -80,8 +86,22 @@ export function useIssueWaybill() {
         kind: "error",
         title: err instanceof Error ? err.message : "Не удалось сохранить путевой",
       });
+    } finally {
+      setPending(false);
     }
   }
 
-  return { open, mode, editing, requestId, startCreate, startEdit, close, submit };
+  return {
+    open,
+    mode,
+    editing,
+    requestId,
+    startCreate,
+    startEdit,
+    close: () => {
+      if (!pending) close();
+    },
+    submit,
+    pending,
+  };
 }

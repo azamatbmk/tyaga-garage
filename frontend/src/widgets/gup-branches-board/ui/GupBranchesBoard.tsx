@@ -6,7 +6,7 @@ import type { Branch, GarageSnapshot } from "@/entities/garage";
 import { RequestCard, type RequestItem } from "@/entities/request";
 import { buildVehicleAssignments, StatusBadge, countByStatus } from "@/entities/vehicle";
 import { ui } from "@/shared/ui";
-import panelStyles from "@/shared/styles/panels.module.css";
+import { panels as panelStyles } from "@/shared/styles";
 
 function branchStats(snapshot: GarageSnapshot, branch: Branch) {
   const fleet = snapshot.fleet.filter((item) => item.branchId === branch.id);
@@ -156,7 +156,7 @@ export function GupBranchesBoard({
           )}
 
           <h3 className={panelStyles.gupSectionTitle}>
-            <ClipboardList size={16} /> Заявки филиала
+            <ClipboardList size={16} /> Заявки подразделения
           </h3>
           {selected.requests.length ? (
             <div className={panelStyles.requestsGrid}>

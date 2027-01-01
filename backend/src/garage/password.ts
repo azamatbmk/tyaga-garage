@@ -12,10 +12,18 @@ export function hashPassword(password: string) {
 }
 
 export function verifyPassword(password: string, stored: string) {
-  const [kind, saltB64, hashB64] = stored.split('$');
-  if (kind !== 'scrypt' || !saltB64 || !hashB64) return false;
+  const [kind, saltB64, hashB64, extra] = stored.split('$');
+  if (
+    kind !== 'scrypt' ||
+    !saltB64 ||
+    !hashB64 ||
+    !/^[\w-]{22}$/.test(saltB64) ||
+    !/^[\w-]{43}$/.test(hashB64) ||
+    extra !== undefined
+  )
+    return false;
   const expected = Buffer.from(hashB64, 'base64url');
-  const actual = scryptSync(password, Buffer.from(saltB64, 'base64url'), expected.length);
+  const actual = scryptSync(password, Buffer.from(saltB64, 'base64url'), KEY_LEN);
   if (actual.length !== expected.length) return false;
   return timingSafeEqual(actual, expected);
 }

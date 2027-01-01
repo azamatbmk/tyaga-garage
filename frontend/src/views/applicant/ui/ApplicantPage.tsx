@@ -5,14 +5,16 @@ import { Plus } from "lucide-react";
 import { filterSnapshotByBranch, useGarage } from "@/entities/garage";
 import { RequestCard, requestsByCreator } from "@/entities/request";
 import { CreateRequestDialog, useCreateRequest } from "@/features/create-request";
+import { InspectionBoard } from "@/features/inspection";
 import { ChangePasswordButton } from "@/features/manage-staff";
-import { LogoutButton, useRole } from "@/features/switch-role";
+import { LogoutButton } from "@/features/switch-role";
+import { useRole } from "@/entities/session";
 import { APPLICANT_NAV, PAGE_COPY, ROLE_LABEL, type WorkspaceSection } from "@/shared/config";
 import { ui } from "@/shared/ui";
 import { Header } from "@/widgets/header";
 import { Sidebar } from "@/widgets/sidebar";
-import styles from "@/shared/styles/layout.module.css";
-import panelStyles from "@/shared/styles/panels.module.css";
+import { layout as styles } from "@/shared/styles";
+import { panels as panelStyles } from "@/shared/styles";
 
 export function ApplicantPage() {
   const { snapshot, error } = useGarage();
@@ -91,6 +93,7 @@ export function ApplicantPage() {
             </div>
           </div>
 
+          {persona.role === "mechanic" && <InspectionBoard fleet={view.fleet} />}
           {mine.length ? (
             <div className={panelStyles.requestsGrid}>
               {mine.map((request) => (
@@ -111,19 +114,7 @@ export function ApplicantPage() {
         </main>
       </div>
 
-      <CreateRequestDialog
-        open={create.open}
-        categories={create.categories}
-        category={create.category}
-        priority={create.priority}
-        fleet={create.fleet}
-        preferredVehicleId={create.preferredVehicleId}
-        onCategory={create.setCategory}
-        onPriority={create.setPriority}
-        onPreferredVehicleId={create.setPreferredVehicleId}
-        onClose={create.close}
-        onSubmit={create.submit}
-      />
+      <CreateRequestDialog create={create} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { Camera, Plus, ScanLine, X } from "lucide-react";
 import type { Branch, Driver } from "@/entities/garage";
 import { REQUEST_CATEGORIES } from "@/entities/vehicle";
 import { Modal, SelectField, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
+import { overlays as styles } from "@/shared/styles";
 import type { VehicleFormValues } from "../model/types";
 
 export function AddVehicleDialog({
@@ -49,7 +49,7 @@ export function AddVehicleDialog({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <div className={styles.dialog} role="dialog" aria-labelledby="add-vehicle-title">
+      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="add-vehicle-title">
         <div className={styles.kicker}>
           <span className={styles.dialogIcon}>
             <Plus size={23} />
@@ -109,7 +109,7 @@ export function AddVehicleDialog({
         <form onSubmit={handleSubmit} className={styles.form}>
           {!lockBranch && (
             <SelectField
-              label="Филиал"
+              label="Подразделение"
               value={values.branchId}
               onChange={(branchId) => onChange({ branchId, driverId: "" })}
               options={branches.map((item) => ({ value: item.id, label: item.name }))}

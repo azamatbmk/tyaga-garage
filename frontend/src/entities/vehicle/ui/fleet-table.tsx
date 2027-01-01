@@ -4,7 +4,7 @@ import type { Vehicle } from "../model";
 import type { VehicleAssignment } from "../lib/assignment";
 import { StatusBadge } from "./status-badge";
 import { VehicleIcon } from "./vehicle-icon";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 export function FleetTable({
   vehicles,
@@ -54,7 +54,7 @@ export function FleetTable({
                   {assignment ? (
                     <span>
                       <strong>{assignment.title}</strong>
-                      <div className={ui.muted}>{assignment.location}</div>
+                      <span className={ui.muted}> · {assignment.location}</span>
                     </span>
                   ) : (
                     <span className={ui.muted}>—</span>

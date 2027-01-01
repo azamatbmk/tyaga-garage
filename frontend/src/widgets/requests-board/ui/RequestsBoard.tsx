@@ -1,7 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { RequestCard, type RequestItem } from "@/entities/request";
 import { Tabs, ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 export function RequestsBoard({
   requests,
@@ -29,7 +29,7 @@ export function RequestsBoard({
       <div className={styles.requestsToolbar}>
         <Tabs
           value={filter}
-          onChange={(value) => onFilter(value as "pending" | "assigned" | "all")}
+          onChange={onFilter}
           tabs={[
             { value: "pending", label: "Ждут назначения", count: pending.length },
             { value: "assigned", label: "Назначены", count: assigned.length },

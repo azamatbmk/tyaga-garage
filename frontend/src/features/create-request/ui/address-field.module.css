@@ -1,0 +1,22 @@
+.suggestions {
+  list-style: none;
+  padding: 4px;
+  margin: 6px 0;
+  border: 1px solid #d7e3ca;
+  border-radius: 8px;
+  color: #3a5622;
+  background: #fff;
+  font-size: 0.94rem;
+}
+
+.suggestions li {
+  cursor: pointer;
+  padding: 11px 12px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.suggestions li[aria-selected="true"],
+.suggestions li:hover {
+  background: #e4f2cc;
+}

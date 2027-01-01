@@ -232,14 +232,6 @@
   gap: 10px;
 }
 
-.subtleBadge {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.875rem;
-  color: #728e58;
-}
-
 .dispatchers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -265,16 +257,6 @@
   font-size: 0.875rem;
   color: #7d9964;
   margin-top: 4px;
-}
-
-.dispatcherBottom {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid #e2ecd7;
-  padding-top: 18px;
-  margin-top: 22px;
-  font-size: 0.875rem;
 }
 
 .crewHeading {

@@ -10,7 +10,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { CurrentActor, SessionGuard, type ActorRequest } from './session.guard.js';
+import {
+  assertExpectedActor,
+  CurrentActor,
+  SessionGuard,
+  type ActorRequest,
+} from './session.guard.js';
 import type { Actor } from './actor.js';
 import { publicProfile } from './actor.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -18,43 +23,36 @@ import { CreateStaffDto } from './dto/create-staff.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { ResetStaffPasswordDto } from './dto/reset-staff-password.dto.js';
 import { GarageService } from './garage.service.js';
-import {
-  clearSessionCookie,
-  readSessionId,
-  sessionCookie,
-} from './session-cookie.js';
+import { clearSessionCookie, readSessionId, sessionCookie } from './session-cookie.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly garage: GarageService) {}
 
   @Post('login')
-  async login(
-    @Body() dto: LoginDto,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const login = dto.name?.trim() || dto.staffId?.trim();
     if (!login) {
       throw new UnauthorizedException('Неверный логин или пароль');
     }
     const sessionId = await this.garage.openSession(login, dto.password);
-    res.setHeader('Set-Cookie', sessionCookie(sessionId));
     const actor = await this.garage.actorBySession(sessionId);
     if (!actor) {
       await this.garage.closeSession(sessionId);
       throw new UnauthorizedException('Неверный логин или пароль');
     }
+    res.setHeader('Set-Cookie', sessionCookie(sessionId));
     return publicProfile(actor);
   }
 
   @Post('logout')
-  @UseGuards(SessionGuard)
-  async logout(
-    @Req() req: ActorRequest,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async logout(@Req() req: ActorRequest, @Res({ passthrough: true }) res: Response) {
     const sessionId = readSessionId(req.headers.cookie);
-    if (sessionId) await this.garage.closeSession(sessionId);
+    if (sessionId) {
+      const actor = await this.garage.actorBySession(sessionId);
+      if (actor) assertExpectedActor(req, actor);
+      await this.garage.closeSession(sessionId);
+    }
     res.setHeader('Set-Cookie', clearSessionCookie());
     return { ok: true };
   }

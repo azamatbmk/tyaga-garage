@@ -1,8 +1,9 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import type { Branch, GarageSnapshot, StaffUser } from "@/entities/garage";
+import type { Branch, StaffUser } from "@/entities/garage";
 import { useGarage } from "@/entities/garage";
+import { useRole } from "@/entities/session";
 import {
   GUP_SCOPE_ID,
   ROLE_LABEL,
@@ -11,10 +12,10 @@ import {
   isTransportUnitRole,
   type StaffRole,
 } from "@/shared/config";
-import { apiRequest } from "@/shared/api";
+import { apiRequest, garageRequest } from "@/shared/api";
 import { Modal, SelectField, ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
-import formStyles from "@/shared/styles/overlays.module.css";
+import { panels as styles } from "@/shared/styles";
+import { overlays as formStyles } from "@/shared/styles";
 
 const ROLES = STAFF_ROLES.map((value) => ({ value, label: ROLE_LABEL[value] }));
 
@@ -27,6 +28,7 @@ export function StaffBoard({
   branches: Branch[];
   canManage: boolean;
 }) {
+  const { persona } = useRole();
   const { setSnapshot } = useGarage();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<StaffRole>("dispatcher");
@@ -43,7 +45,7 @@ export function StaffBoard({
     setPending(true);
     setError("");
     try {
-      const snapshot = await apiRequest<GarageSnapshot>("/api/auth/staff", {
+      const snapshot = await garageRequest("/api/auth/staff", {
         method: "POST",
         body: JSON.stringify({
           name: String(form.get("name") ?? ""),
@@ -68,7 +70,7 @@ export function StaffBoard({
     setPending(true);
     setError("");
     try {
-      await apiRequest(`/api/auth/staff/${resetting.id}/password`, {
+      await apiRequest(`/api/auth/staff/${encodeURIComponent(resetting.id)}/password`, {
         method: "POST",
         body: JSON.stringify({ password: String(form.get("password") ?? "") }),
       });
@@ -91,6 +93,8 @@ export function StaffBoard({
             onClick={() => {
               setError("");
               setResetId(null);
+              setRole("dispatcher");
+              setBranchId(branches[0]?.id ?? "");
               setOpen(true);
             }}
           >
@@ -119,17 +123,19 @@ export function StaffBoard({
               <td>{branchName(person.branchId, branches)}</td>
               {canManage && (
                 <td>
-                  <button
-                    type="button"
-                    className={ui.textButton}
-                    onClick={() => {
-                      setError("");
-                      setOpen(false);
-                      setResetId(person.id);
-                    }}
-                  >
-                    Сбросить пароль
-                  </button>
+                  {person.id !== persona.staffId && (
+                    <button
+                      type="button"
+                      className={ui.textButton}
+                      onClick={() => {
+                        setError("");
+                        setOpen(false);
+                        setResetId(person.id);
+                      }}
+                    >
+                      Сбросить пароль
+                    </button>
+                  )}
                 </td>
               )}
             </tr>
@@ -137,7 +143,7 @@ export function StaffBoard({
         </tbody>
       </table>
       <Modal open={open} onClose={() => setOpen(false)}>
-        <form className={formStyles.dialog} role="dialog" aria-labelledby="staff-title" onSubmit={submit}>
+        <form className={formStyles.dialog} role="dialog" aria-modal="true" aria-labelledby="staff-title" onSubmit={submit}>
           <h2 id="staff-title">Новый сотрудник</h2>
           <label className={ui.formField}>
             Фамилия и имя
@@ -147,14 +153,11 @@ export function StaffBoard({
             label="Роль"
             value={role}
             options={ROLES}
-            onChange={(value) => {
-              const next = ROLES.find((item) => item.value === value);
-              if (next) setRole(next.value);
-            }}
+            onChange={setRole}
           />
           {!apparatus && (
             <SelectField
-              label="Филиал"
+              label="Подразделение"
               value={branchId}
               options={branches.map((branch) => ({ value: branch.id, label: branch.name }))}
               onChange={setBranchId}
@@ -165,21 +168,27 @@ export function StaffBoard({
             <input name="password" type="password" autoComplete="new-password" minLength={8} required />
           </label>
           <p className={ui.muted}>Пароль сообщите сотруднику. Он сменит его после входа.</p>
-          {error && <p className={ui.errorText}>{error}</p>}
+          {error && <p role="alert" className={ui.errorText}>{error}</p>}
+          <button className={ui.secondaryButton} type="button" onClick={() => setOpen(false)} disabled={pending}>
+            Отмена
+          </button>
           <button className={ui.primaryButton} type="submit" disabled={pending}>
             {pending ? "Сохраняем…" : "Добавить сотрудника"}
           </button>
         </form>
       </Modal>
       <Modal open={resetting !== null} onClose={() => setResetId(null)}>
-        <form className={formStyles.dialog} role="dialog" aria-labelledby="reset-title" onSubmit={resetPassword}>
+        <form className={formStyles.dialog} role="dialog" aria-modal="true" aria-labelledby="reset-title" onSubmit={resetPassword}>
           <h2 id="reset-title">Пароль для {resetting?.name}</h2>
           <label className={ui.formField}>
             Новый пароль
             <input name="password" type="password" autoComplete="new-password" minLength={8} required />
           </label>
           <p className={ui.muted}>Старый вход этого сотрудника закроется.</p>
-          {error && <p className={ui.errorText}>{error}</p>}
+          {error && <p role="alert" className={ui.errorText}>{error}</p>}
+          <button className={ui.secondaryButton} type="button" onClick={() => setResetId(null)} disabled={pending}>
+            Отмена
+          </button>
           <button className={ui.primaryButton} type="submit" disabled={pending}>
             {pending ? "Сохраняем…" : "Сохранить пароль"}
           </button>

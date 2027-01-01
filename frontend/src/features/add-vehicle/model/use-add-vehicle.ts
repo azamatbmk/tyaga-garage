@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGarage } from "@/entities/garage";
 import { REQUEST_CATEGORIES } from "@/entities/vehicle";
-import { useRole } from "@/shared/model";
+import { useRole } from "@/entities/session";
 import { useToast } from "@/shared/ui";
 import { createVehicle } from "../api/create-vehicle";
 import { scanPassportImage } from "./scan-passport";
@@ -35,6 +35,8 @@ export function useAddVehicle() {
   const [scanStatus, setScanStatus] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   function start() {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -63,7 +65,10 @@ export function useAddVehicle() {
     setScanning(true);
     setScanStatus("Готовим скан…");
     try {
-      const draft = await scanPassportImage(file, setScanStatus, controller.signal);
+      const draft = await scanPassportImage(file, (message) => {
+        if (!controller.signal.aborted) setScanStatus(message);
+      }, controller.signal);
+      if (controller.signal.aborted) return;
       setValues((prev) => ({
         ...prev,
         name: draft.name ?? prev.name,
@@ -86,16 +91,18 @@ export function useAddVehicle() {
         });
       }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) {
+      if (!controller.signal.aborted) {
         showToast({
           kind: "error",
           title: err instanceof Error ? err.message : "Ошибка сканирования",
         });
       }
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      setScanning(false);
-      setScanStatus("");
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setScanning(false);
+        setScanStatus("");
+      }
     }
   }
 

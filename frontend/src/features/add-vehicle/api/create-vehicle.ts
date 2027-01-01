@@ -1,5 +1,4 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 
 export type CreateVehicleBody = {
   name: string;
@@ -17,7 +16,7 @@ export type CreateVehicleBody = {
 };
 
 export function createVehicle(body: CreateVehicleBody) {
-  return apiRequest<GarageSnapshot>("/api/fleet", {
+  return garageRequest("/api/fleet", {
     method: "POST",
     body: JSON.stringify(body),
   });

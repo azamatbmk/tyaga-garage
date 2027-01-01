@@ -63,7 +63,22 @@ model Vehicle {
   capacity             String
   inspectionExpiresAt  String @map("inspection_expires_at")
 
+  mileage Int?
+  inspectionId String? @map("inspection_id")
+
   @@map("vehicles")
+}
+
+// Храним отдельно от пересобираемого снимка парка.
+model InspectionFile {
+  id String @id
+  vehicleId String @unique @map("vehicle_id")
+  content Bytes
+  mime String
+  uploadedBy String @map("uploaded_by")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@map("inspection_files")
 }
 
 model Request {
@@ -157,6 +172,10 @@ model TimesheetEntry {
   hours     Float
   type      String
   note      String
+
+  workDate String? @map("work_date")
+  branchId String? @map("branch_id")
+  driverName String? @map("driver_name")
 
   @@map("timesheet")
 }

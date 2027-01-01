@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
@@ -7,12 +6,23 @@ import {
   Matches,
   Max,
   Min,
-  ValidateIf,
 } from 'class-validator';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class UpdateWaybillDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99_999_999)
+  expectedOdometerStart?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99_999_999)
+  expectedOdometerEnd?: number | null;
+
   @IsOptional()
   @IsString()
   @Matches(DATE_RE)
@@ -24,15 +34,12 @@ export class UpdateWaybillDto {
   validTo?: string;
 
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(99_999_999)
   odometerStart?: number;
 
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined && value !== '')
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(99_999_999)

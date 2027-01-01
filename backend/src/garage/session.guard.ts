@@ -10,7 +10,7 @@ import { readSessionId } from './session-cookie.js';
 import { GarageService } from './garage.service.js';
 
 export type ActorRequest = {
-  headers: { cookie?: string };
+  headers: { cookie?: string; 'x-tyaga-actor'?: string };
   actor?: Actor;
 };
 
@@ -24,6 +24,22 @@ export const CurrentActor = createParamDecorator(
   },
 );
 
+// Сессия общая для вкладок. Запрещаем отправку старой формы от другого сотрудника.
+export function assertExpectedActor(request: ActorRequest, actor: Actor) {
+  const expected = request.headers['x-tyaga-actor'];
+  if (expected !== undefined && expected !== encodeURIComponent(actor.id)) {
+    throw new UnauthorizedException('Сотрудник изменился. Войдите заново');
+  }
+}
+
+// Проверяем роль до разбора и буферизации загружаемого документа.
+@Injectable()
+export class MechanicGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    return context.switchToHttp().getRequest<ActorRequest>().actor?.role === 'mechanic';
+  }
+}
+
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly garage: GarageService) {}
@@ -35,6 +51,7 @@ export class SessionGuard implements CanActivate {
     if (!actor) {
       throw new UnauthorizedException('Войдите в систему');
     }
+    assertExpectedActor(request, actor);
     request.actor = actor;
     return true;
   }

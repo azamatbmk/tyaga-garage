@@ -1,6 +1,5 @@
 import type {
   Branch,
-  Dispatcher,
   Driver,
   Fueling,
   GarageEvent,
@@ -32,7 +31,7 @@ function branch(
   };
 }
 
-/** Только филиалы. ТУ РПВВ — аппарат ГУП, не филиал. */
+/** Подразделение ГУП отделено от глобальной области доступа аппарата ТУ. */
 export const DEMO_BRANCHES: Branch[] = [
   branch(
     'b-vlad',
@@ -88,10 +87,8 @@ export const DEMO_BRANCHES: Branch[] = [
     '363110, с. Октябрьское, ул. Гагарина, д. 4',
     '+7 (8672) 40-00-09',
   ),
+  branch('b-gup', 'ГУП', '', ''),
 ];
-
-/** @deprecated используйте DEMO_BRANCHES[0] */
-export const DEMO_BRANCH = DEMO_BRANCHES[0];
 
 /** Справочник типов техники для заявок (независимо от текущего парка) */
 export const REQUEST_CATEGORIES = [
@@ -418,4 +415,3 @@ export const INITIAL_WAYBILLS: Waybill[] = [];
 export const INITIAL_TIMESHEET: TimesheetEntry[] = [];
 export const INITIAL_FUELINGS: Fueling[] = [];
 export const INITIAL_EVENTS: GarageEvent[] = [];
-export const DISPATCHERS: Dispatcher[] = [];

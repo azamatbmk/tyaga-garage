@@ -1,17 +1,17 @@
 import { cx } from "@/shared/lib";
 import styles from "./ui.module.css";
 
-type Tab = { value: string; label: string; count?: number };
+type Tab<T extends string> = { value: T; label: string; count?: number };
 
-export function Tabs({
+export function Tabs<T extends string>({
   value,
   onChange,
   tabs,
   compact = false,
 }: {
-  value: string;
-  onChange: (value: string) => void;
-  tabs: Tab[];
+  value: T;
+  onChange: (value: T) => void;
+  tabs: Tab<T>[];
   compact?: boolean;
 }) {
   return (

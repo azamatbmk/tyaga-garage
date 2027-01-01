@@ -23,7 +23,7 @@ function Section({ title, rows }: { title: string; rows: Array<[string, string]>
           {rows.map(([label, value]) => (
             <tr key={label}>
               <th scope="row">{label}</th>
-              <td>{value}</td>
+              <td>{value || "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -33,6 +33,7 @@ function Section({ title, rows }: { title: string; rows: Array<[string, string]>
 }
 
 export function WaybillPrintDocument({ waybill }: { waybill: Waybill }) {
+  const hasLicense = Boolean(waybill.licenseNumber && waybill.licenseNumber !== "—");
   const validity =
     waybill.validFrom === waybill.validTo
       ? formatDate(waybill.validFrom)
@@ -83,10 +84,12 @@ export function WaybillPrintDocument({ waybill }: { waybill: Waybill }) {
           ["Фамилия, имя, отчество", waybill.driverName],
           [
             "Водительское удостоверение",
-            `${waybill.licenseSeries} № ${waybill.licenseNumber}, выдано ${formatDate(waybill.licenseIssuedAt)}`,
+            hasLicense
+              ? `${waybill.licenseSeries} № ${waybill.licenseNumber}, выдано ${formatDate(waybill.licenseIssuedAt) || "—"}`
+              : "—",
           ],
-          ["Категория прав", waybill.licenseCategory],
-          ["СНИЛС", waybill.snils],
+          ["Категория прав", hasLicense ? waybill.licenseCategory : "—"],
+          ["СНИЛС", waybill.snils === "000-000-000 00" ? "—" : waybill.snils],
           ["Медосмотр (дата и время)", formatDateTime(waybill.medicalExamAt)],
           ["Результат медосмотра", waybill.medicalExamResult],
           ["Медработник", waybill.medicName],

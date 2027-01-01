@@ -1,7 +1,7 @@
 import { ArrowUpRight, Check, Clock3, MapPin } from "lucide-react";
 import { cx, formatTime } from "@/shared/lib";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 import type { RequestItem } from "../model";
 
 export function RequestCard({

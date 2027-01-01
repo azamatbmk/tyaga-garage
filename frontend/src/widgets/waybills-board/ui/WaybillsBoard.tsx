@@ -1,7 +1,7 @@
 import { FileText, Pencil, Printer } from "lucide-react";
 import type { Branch, Waybill } from "@/entities/garage";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 function formatDate(iso: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);

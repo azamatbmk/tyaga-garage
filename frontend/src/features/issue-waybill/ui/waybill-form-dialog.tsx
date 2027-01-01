@@ -2,11 +2,12 @@
 
 import { type FormEvent, useState } from "react";
 import { FileText, X } from "lucide-react";
+import { useRole } from "@/entities/session";
 import type { Waybill } from "@/entities/garage";
 import type { RequestItem } from "@/entities/request";
 import type { Vehicle } from "@/entities/vehicle";
 import { Modal, SelectField, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
+import { overlays as styles } from "@/shared/styles";
 import type { WaybillFormValues } from "../model/types";
 
 const MESSAGE_KINDS = [
@@ -58,6 +59,7 @@ function initialValues(
 
 export function WaybillFormDialog({
   open,
+  pending,
   mode,
   requests,
   fleet,
@@ -67,6 +69,7 @@ export function WaybillFormDialog({
   onSubmit,
 }: {
   open: boolean;
+  pending: boolean;
   mode: "create" | "edit";
   requests: RequestItem[];
   fleet: Vehicle[];
@@ -75,11 +78,19 @@ export function WaybillFormDialog({
   onClose: () => void;
   onSubmit: (values: WaybillFormValues) => void;
 }) {
-  const [values, setValues] = useState(() =>
-    initialValues(mode, waybill, requestId ?? requests[0]?.id ?? 0),
-  );
+  const { persona } = useRole();
+  const locked = mode === "edit" && persona.role !== "senior_dispatcher";
+  function mileageFor(id: number) {
+    const assigned = requests.find((entry) => entry.id === id)?.assigned;
+    return fleet.find((item) => item.id === assigned)?.mileage?.toString() ?? "";
+  }
+  const [values, setValues] = useState(() => {
+    const initial = initialValues(mode, waybill, requestId ?? requests[0]?.id ?? 0);
+    return mode === "create" ? { ...initial, odometerStart: mileageFor(initial.requestId) } : initial;
+  });
   const request = requests.find((item) => item.id === values.requestId);
   const vehicle = fleet.find((item) => item.id === request?.assigned);
+  const startLocked = locked || (vehicle?.mileage != null && persona.role !== "senior_dispatcher");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,7 +99,7 @@ export function WaybillFormDialog({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <div className={styles.dialog} role="dialog" aria-labelledby="waybill-form-title">
+      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="waybill-form-title">
         <div className={styles.kicker}>
           <span className={styles.dialogIcon}>
             <FileText size={23} />
@@ -109,7 +120,7 @@ export function WaybillFormDialog({
                 label="Заявка"
                 value={String(values.requestId)}
                 onChange={(next) =>
-                  setValues((prev) => ({ ...prev, requestId: Number(next) }))
+                  setValues((prev) => ({ ...prev, requestId: Number(next), odometerStart: mileageFor(Number(next)), odometerEnd: "" }))
                 }
                 options={requests.map((item) => ({
                   value: String(item.id),
@@ -166,6 +177,8 @@ export function WaybillFormDialog({
               <input
                 required
                 type="number"
+                max={99999999}
+                readOnly={startLocked}
                 min={0}
                 step={1}
                 name="odometerStart"
@@ -180,6 +193,8 @@ export function WaybillFormDialog({
               Километраж при возврате, км
               <input
                 type="number"
+                max={99999999}
+                readOnly={locked}
                 min={0}
                 step={1}
                 name="odometerEnd"
@@ -192,22 +207,23 @@ export function WaybillFormDialog({
             </label>
           </div>
 
+          {startLocked && <p className={ui.muted}>Пробег корректирует старший диспетчер.</p>}
           <SelectField
             label="Вид сообщения"
             value={values.messageKind}
             onChange={(messageKind) =>
               setValues((prev) => ({
                 ...prev,
-                messageKind: messageKind as WaybillFormValues["messageKind"],
+                messageKind,
               }))
             }
-            options={[...MESSAGE_KINDS]}
+            options={MESSAGE_KINDS}
           />
 
           <button
             className={`${ui.primaryButton} ${ui.wide}`}
             type="submit"
-            disabled={mode === "create" && !vehicle}
+            disabled={pending || (mode === "create" && !vehicle)}
           >
             <FileText size={18} />
             {mode === "create" ? "Выдать путевой" : "Сохранить"}

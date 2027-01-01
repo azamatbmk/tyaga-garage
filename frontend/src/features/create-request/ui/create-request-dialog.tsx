@@ -1,41 +1,23 @@
-import { type FormEvent } from "react";
+import type { useCreateRequest } from "../model/use-create-request";
+import { AddressField } from "./address-field";
 import { Plus, X } from "lucide-react";
-import type { Branch } from "@/entities/garage";
-import { STATUS, type Vehicle } from "@/entities/vehicle";
+import { STATUS } from "@/entities/vehicle";
 import { Modal, SelectField, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
+import { overlays as styles } from "@/shared/styles";
 
-export function CreateRequestDialog({
-  open,
-  categories,
-  category,
-  priority,
-  branches,
-  branchId,
-  fleet,
-  preferredVehicleId,
-  onBranchId,
-  onCategory,
-  onPriority,
-  onPreferredVehicleId,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean;
-  categories: string[];
-  category: string;
-  priority: string;
-  branches?: Branch[];
-  branchId?: string;
-  fleet: Vehicle[];
-  preferredVehicleId: string;
-  onBranchId?: (value: string) => void;
-  onCategory: (value: string) => void;
-  onPriority: (value: string) => void;
-  onPreferredVehicleId: (value: string) => void;
-  onClose: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
+export function CreateRequestDialog({ create }: { create: ReturnType<typeof useCreateRequest> }) {
+  const {
+    open,
+    pending,
+    branches,
+    draft,
+    change,
+    categories,
+    fleet,
+    close: onClose,
+    submit: onSubmit,
+  } = create;
+  const { branchId, category, priority, preferredVehicleId } = draft;
   const plateOptions = fleet
     .filter((item) => item.category === category && item.status === "ready")
     .map((item) => ({
@@ -45,7 +27,7 @@ export function CreateRequestDialog({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <div className={styles.dialog} role="dialog" aria-labelledby="create-title">
+      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="create-title">
         <div className={styles.kicker}>
           <span className={styles.dialogIcon}>
             <Plus size={23} />
@@ -55,62 +37,97 @@ export function CreateRequestDialog({
           </button>
         </div>
         <h2 id="create-title">Новая заявка</h2>
-        <p className={styles.description}>Укажите время работ</p>
+        <p className={styles.description} role="status">
+          {create.status || "Черновик сохраняется автоматически"}
+        </p>
         <form onSubmit={onSubmit} className={styles.form}>
-          {branches && onBranchId && branchId != null && (
+          {branches && (
             <SelectField
-              label="Филиал"
+              label="Подразделение"
               value={branchId}
-              onChange={onBranchId}
+              onChange={(branchId) => change({ branchId })}
               options={branches.map((item) => ({ value: item.id, label: item.name }))}
             />
           )}
           <label className={ui.formField}>
             Какие работы нужно выполнить?
-            <input required maxLength={80} name="title" placeholder="Например, разработка котлована" />
+            <input
+              required
+              maxLength={80}
+              name="title"
+              value={draft.title}
+              onChange={(e) => change({ title: e.target.value })}
+              placeholder="Например, разработка котлована"
+            />
           </label>
-          <label className={ui.formField}>
-            Объект и адрес
-            <input required maxLength={120} name="location" placeholder="Название объекта, улица или участок" />
-          </label>
+          <AddressField value={draft.location} onChange={(location) => change({ location })} />
           <SelectField
             label="Тип техники"
             value={category}
-            onChange={onCategory}
+            onChange={(category) => change({ category })}
             options={categories.map((item) => ({ value: item, label: item }))}
           />
           <SelectField
             label="Машина по госномеру"
             value={preferredVehicleId}
-            onChange={onPreferredVehicleId}
-            options={[
-              { value: "", label: "Любая свободная этого типа" },
-              ...plateOptions,
-            ]}
+            onChange={(preferredVehicleId) => change({ preferredVehicleId })}
+            options={[{ value: "", label: "Любая свободная этого типа" }, ...plateOptions]}
           />
           <div className={styles.formRow}>
             <label className={ui.formField}>
               Начало
-              <input type="time" name="start" defaultValue="13:00" step={900} required />
+              <input
+                type="time"
+                name="start"
+                value={draft.start}
+                onChange={(e) => change({ start: e.target.value })}
+                step={900}
+                required
+              />
             </label>
             <label className={ui.formField}>
               Окончание
-              <input type="time" name="end" defaultValue="17:00" step={900} required />
+              <input
+                type="time"
+                name="end"
+                value={draft.end}
+                onChange={(e) => change({ end: e.target.value })}
+                step={900}
+                required
+              />
             </label>
           </div>
           <SelectField
             label="Приоритет"
             value={priority}
-            onChange={onPriority}
+            onChange={(priority: typeof draft.priority) => change({ priority })}
             options={[
               { value: "normal", label: "Обычный" },
               { value: "urgent", label: "Приоритетная заявка" },
             ]}
           />
-          <button className={`${ui.primaryButton} ${ui.wide}`} type="submit">
+          <button className={`${ui.primaryButton} ${ui.wide}`} type="submit" disabled={pending}>
             <Plus size={18} />
             Создать заявку
           </button>
+          <div className={styles.formRow}>
+            <button
+              type="button"
+              className={ui.secondaryButton}
+              disabled={pending}
+              onClick={onClose}
+            >
+              Продолжить позже
+            </button>
+            <button
+              type="button"
+              className={ui.textButton}
+              disabled={pending}
+              onClick={() => create.clear()}
+            >
+              Очистить черновик
+            </button>
+          </div>
         </form>
       </div>
     </Modal>

@@ -1,5 +1,9 @@
 import {
+  BadRequestException,
   Body,
+  Query,
+  UploadedFile,
+  UseInterceptors,
   Controller,
   Get,
   Param,
@@ -9,6 +13,10 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { AddressService } from './address.service.js';
+import { INSPECTION_LIMIT } from './inspection.js';
+import { TimesheetDto, InspectionDto, MileageDto } from './dto/operations.dto.js';
 import { AssignDriverDto } from './dto/assign-driver.dto.js';
 import { AssignRequestDto } from './dto/assign-request.dto.js';
 import { CreateRequestDto } from './dto/create-request.dto.js';
@@ -18,12 +26,64 @@ import { UpdateVehicleDto } from './dto/update-vehicle.dto.js';
 import { UpdateWaybillDto } from './dto/update-waybill.dto.js';
 import type { Actor } from './actor.js';
 import { GarageService } from './garage.service.js';
-import { CurrentActor, SessionGuard } from './session.guard.js';
+import { CurrentActor, MechanicGuard, SessionGuard } from './session.guard.js';
 
 @UseGuards(SessionGuard)
 @Controller()
 export class GarageController {
-  constructor(private readonly garage: GarageService) {}
+  constructor(
+    private readonly garage: GarageService,
+    private readonly addresses: AddressService,
+  ) {}
+
+  @Get('addresses')
+  suggest(@CurrentActor() actor: Actor, @Query('text') text: unknown) {
+    return this.addresses.suggest(actor.id, text);
+  }
+
+  @Post('timesheet')
+  addTimesheet(@CurrentActor() actor: Actor, @Body() dto: TimesheetDto) {
+    return this.garage.addTimesheet(dto, actor);
+  }
+
+  @Patch('fleet/:id/mileage')
+  mileage(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() dto: MileageDto) {
+    return this.garage.correctMileage(id, dto.mileage, actor, dto.expectedMileage);
+  }
+
+  @Post('fleet/:id/inspection')
+  @UseGuards(MechanicGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: INSPECTION_LIMIT, files: 1, fields: 2, fieldSize: 64, parts: 3 },
+    }),
+  )
+  uploadInspection(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() dto: InspectionDto,
+    @UploadedFile() file?: { buffer: Buffer },
+  ) {
+    if (!file?.buffer) throw new BadRequestException('Приложите документ техосмотра');
+    return this.garage.uploadInspection(
+      id,
+      dto.expiresAt,
+      file.buffer,
+      actor,
+      dto.expectedInspectionId,
+    );
+  }
+
+  @Get('fleet/:id/inspection')
+  async downloadInspection(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    const file = await this.garage.downloadInspection(id, actor);
+    const ext = file.mime === 'application/pdf' ? 'pdf' : file.mime === 'image/png' ? 'png' : 'jpg';
+    return new StreamableFile(Buffer.from(file.content), {
+      type: file.mime,
+      disposition: 'attachment; filename="inspection.' + ext + '"',
+      length: file.content.byteLength,
+    });
+  }
 
   @Get('garage')
   getGarage(@CurrentActor() actor: Actor) {

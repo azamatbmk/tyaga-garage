@@ -7,20 +7,17 @@ export type WorkspaceSection =
   | "requests"
   | "team"
   | "service"
-  | "waybills"
-  | "timesheet"
-  | "fuel"
   | "my-requests"
   | "branch-requests";
 
-export const DISPATCHER_NAV: { id: WorkspaceSection; label: string }[] = [
+export const DISPATCHER_NAV = [
   { id: "dispatch", label: "Диспетчерская" },
   { id: "requests", label: "Заявки" },
   { id: "fleet", label: "Парк техники" },
   { id: "documents", label: "Сроки" },
   { id: "team", label: "Команда" },
   { id: "service", label: "Обслуживание" },
-];
+] satisfies { id: WorkspaceSection; label: string }[];
 
 /** Вкладки внутри «Парк техники» */
 export type FleetTab = "units" | "waybills" | "timesheet" | "fuel";
@@ -29,22 +26,22 @@ export const FLEET_TABS: { id: FleetTab; label: string }[] = [
   { id: "units", label: "Техника" },
   { id: "waybills", label: "Путевые" },
   { id: "timesheet", label: "Табель" },
-  { id: "fuel", label: "Топливо" },
+  { id: "fuel", label: "Транзакции" },
 ];
 
 export const FLEET_TAB_COPY: Record<FleetTab, string> = {
   units: "Парк: статус и куда назначена каждая машина. Добавление — вручную или со скана ПТС/СТС.",
   waybills: "Путевой выпускается из назначенной заявки. Номер филиала не повторяется.",
-  timesheet: "Табель ГУП: сверхурочные и выходные от заявок.",
+  timesheet: "Рабочие часы, сверхурочные и выходные по подразделениям.",
   fuel: "Заправки по чекам и топливной программе.",
 };
 
 /** Аппарат ТУ РПВВ: операционка + контроль всех филиалов */
 export const GUP_DISPATCHER_NAV: { id: WorkspaceSection; label: string }[] = [
-  DISPATCHER_NAV[0],
+  ...DISPATCHER_NAV.slice(0, 1),
   { id: "summary", label: "Сводка" },
-  DISPATCHER_NAV[1],
-  { id: "branches", label: "Филиалы" },
+  ...DISPATCHER_NAV.slice(1, 2),
+  { id: "branches", label: "Филиалы и ГУП" },
   ...DISPATCHER_NAV.slice(2),
 ];
 

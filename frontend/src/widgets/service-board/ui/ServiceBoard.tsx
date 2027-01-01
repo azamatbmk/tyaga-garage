@@ -1,7 +1,7 @@
 import { ArrowUpRight, Clock3, ShieldCheck } from "lucide-react";
 import { StatusBadge, VehicleIcon, type Vehicle } from "@/entities/vehicle";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 export function ServiceBoard({
   fleet,

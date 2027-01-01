@@ -1,17 +1,17 @@
 import styles from "./ui.module.css";
 
-type Option = { value: string; label: string };
+type Option<T extends string> = { value: T; label: string };
 
-export function SelectField({
+export function SelectField<T extends string>({
   label,
   value,
   onChange,
   options,
 }: {
   label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: Option[];
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly Option<T>[];
 }) {
   return (
     <label className={styles.formField}>
@@ -20,7 +20,10 @@ export function SelectField({
         value={value}
         aria-label={label}
         disabled={options.length === 0}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          const selected = options.find((option) => option.value === event.target.value);
+          if (selected) onChange(selected.value);
+        }}
       >
         {options.length === 0 && <option value="">Нет доступных вариантов</option>}
         {options.map((option) => (

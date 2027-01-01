@@ -1,5 +1,13 @@
 import { parsePassportText, type PassportDraft } from "./parse-passport";
 
+declare global {
+  interface Window {
+    BarcodeDetector?: new (options: { formats: string[] }) => {
+      detect(source: ImageBitmapSource): Promise<Array<{ rawValue?: string }>>;
+    };
+  }
+}
+
 const MAX_BYTES = 12 * 1024 * 1024;
 
 function assertScanFile(file: File) {
@@ -21,25 +29,21 @@ function throwIfAborted(signal?: AbortSignal) {
 }
 
 async function tryBarcodeDetector(file: File, signal?: AbortSignal): Promise<string | null> {
-  type Detector = {
-    detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
-  };
-  const DetectorCtor = (
-    globalThis as unknown as {
-      BarcodeDetector?: new (options?: { formats: string[] }) => Detector;
-    }
-  ).BarcodeDetector;
+  const DetectorCtor = window.BarcodeDetector;
   if (!DetectorCtor) return null;
 
   try {
     throwIfAborted(signal);
     const detector = new DetectorCtor({ formats: ["qr_code", "pdf417", "data_matrix"] });
     const bitmap = await createImageBitmap(file);
-    throwIfAborted(signal);
-    const codes = await detector.detect(bitmap);
-    bitmap.close?.();
-    const value = codes.map((item) => item.rawValue).filter(Boolean).join("\n");
-    return value || null;
+    try {
+      throwIfAborted(signal);
+      const codes = await detector.detect(bitmap);
+      throwIfAborted(signal);
+      return codes.map((item) => item.rawValue).filter(Boolean).join("\n") || null;
+    } finally {
+      bitmap.close();
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     return null;
@@ -75,7 +79,7 @@ export async function scanPassportImage(
   });
 
   const onAbort = () => {
-    void worker.terminate();
+    void worker.terminate().catch(() => undefined);
   };
   signal?.addEventListener("abort", onAbort, { once: true });
 

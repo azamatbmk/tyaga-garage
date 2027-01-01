@@ -23,7 +23,8 @@ async function loadWorkbook(buffer: Buffer) {
   return workbook;
 }
 
-function sheetValues(sheet: ExcelJS.Worksheet) {
+function sheetValues(sheet: ExcelJS.Worksheet | undefined) {
+  if (!sheet) throw new Error('Лист не найден');
   const rows: Array<Array<string | number | undefined>> = [];
   for (const row of sheet.getSheetValues().slice(1)) {
     if (!Array.isArray(row)) continue;
@@ -59,9 +60,11 @@ describe('garage Excel export', () => {
       drivers: TEST_DRIVERS,
       requests: TEST_REQUESTS,
     });
-    const tu = actorFromStaff(DEMO_STAFF.find((item) => item.id === 'u-senior-dispatcher')!);
+    const employee = DEMO_STAFF.find((item) => item.id === 'u-senior-dispatcher');
+    if (!employee) throw new Error('Нет сотрудника');
+    const tu = actorFromStaff(employee);
     await service.assignRequest(1049, '05', tu);
-    const snapshot = service.getSnapshot();
+    const snapshot = service.getSnapshot(tu);
     const buffer = await buildGarageExcel(snapshot);
     const workbook = await loadWorkbook(buffer);
 
@@ -70,11 +73,11 @@ describe('garage Excel export', () => {
       ...GARAGE_EXCEL_SHEETS,
     ]);
 
-    const fleetRows = sheetValues(workbook.getWorksheet('Парк')!);
+    const fleetRows = sheetValues(workbook.getWorksheet('Парк'));
     expect(fleetRows[0]?.[1]).toBe('Бортовой №');
     expect(fleetRows.some((row) => row[2] === 'Тест Мини')).toBe(true);
 
-    const requestRows = sheetValues(workbook.getWorksheet('Заявки')!);
+    const requestRows = sheetValues(workbook.getWorksheet('Заявки'));
     const assigned = requestRows.find((row) => row[1] === 1049);
     expect(assigned?.[8]).toBe('Назначена');
     expect(assigned?.[10]).toBe('05');
@@ -82,7 +85,9 @@ describe('garage Excel export', () => {
 
   it('writes user-controlled request text as strings, not formulas', async () => {
     const service = new GarageService();
-    const dept = actorFromStaff(DEMO_STAFF.find((item) => item.id === 'u-dept')!);
+    const employee = DEMO_STAFF.find((item) => item.id === 'u-dept');
+    if (!employee) throw new Error('Нет сотрудника');
+    const dept = actorFromStaff(employee);
     const snapshot = await service.createRequest({
       title: '=1+2',
       location: '+HYPERLINK("http://evil")',
@@ -94,10 +99,9 @@ describe('garage Excel export', () => {
     const createdId = snapshot.requests[0]?.id;
 
     const workbook = await loadWorkbook(await buildGarageExcel(snapshot));
-    const sheet = workbook.getWorksheet('Заявки')!;
-    const row = sheet.getSheetValues().find((item) => Array.isArray(item) && item[1] === createdId) as
-      | Array<string | number | undefined>
-      | undefined;
+    const sheet = workbook.getWorksheet('Заявки');
+    if (!sheet) throw new Error('Нет листа заявок');
+    const row = sheetValues(sheet).find((item) => item[1] === createdId);
 
     expect(row?.[2]).toBe("'=1+2");
     expect(sheet.getCell('B2').type).not.toBe(ExcelJS.ValueType.Formula);

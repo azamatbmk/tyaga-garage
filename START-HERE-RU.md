@@ -1,26 +1,15 @@
-# ТЯГА — как запустить
+# ТЯГА — быстрый запуск
 
-Проект разделён на два приложения: интерфейс на Next.js и API на NestJS. Tailwind больше не используется, стили лежат в CSS-модулях рядом с компонентами.
+В PowerShell откройте папку проекта. Для локальной демонстрации выполните
 
-## Запуск
-
-1. Установите Node.js 22.13.0 или новее.
-2. Откройте терминал в папке `tyaga-garage`.
-3. Установите зависимости и запустите оба сервиса:
-
-```sh
-npm install --prefix backend
-npm install --prefix frontend
-npm install
+```powershell
+npm ci
+npm ci --prefix backend
+npm ci --prefix frontend
+$env:GARAGE_PERSIST = "0"
 npm run dev
 ```
 
-4. Откройте [http://localhost:3000](http://localhost:3000). API отвечает на [http://localhost:3001](http://localhost:3001).
-5. Чтобы остановить серверы, нажмите Ctrl+C.
+Откройте [ТЯГУ](http://localhost:3000). Тестовый диспетчер — `u-senior-dispatcher`, пароль — `tyaga-demo`. Остановите серверы сочетанием Ctrl+C. Данные в этом режиме существуют до остановки API.
 
-## Что внутри
-
-- `frontend/app` — Next.js: провайдеры и точка входа
-- `frontend/src` — слои Feature-Sliced Design (`views` … `shared`)
-- `backend/src/garage` — заявки, парк, назначение и обслуживание
-- Данные техники и диспетчеров демонстрационные. Общей базы данных, GPS и отправки сообщений нет.
+[Требования к Node.js, настройка PostgreSQL, рабочий запуск и тесты](README.md).

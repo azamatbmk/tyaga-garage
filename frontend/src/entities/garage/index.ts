@@ -2,6 +2,7 @@ export { filterSnapshotByBranch } from "./model/filter-by-branch";
 export {
   DOCUMENT_HORIZON_DAYS,
   documentStatus,
+  documentSummary,
   expiringDocuments,
   formatDocumentDate,
 } from "./model/expiring-documents";

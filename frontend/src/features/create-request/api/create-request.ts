@@ -1,5 +1,4 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 
 export function createRequest(body: {
   title: string;
@@ -11,7 +10,7 @@ export function createRequest(body: {
   branchId?: string;
   preferredVehicleId?: string;
 }) {
-  return apiRequest<GarageSnapshot>("/api/requests", {
+  return garageRequest("/api/requests", {
     method: "POST",
     body: JSON.stringify(body),
   });

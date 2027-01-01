@@ -19,7 +19,7 @@ export function PrintWaybillDialog({
         <div
           className={styles.dialog}
           data-print-root
-          role="dialog"
+          role="dialog" aria-modal="true"
           aria-labelledby="waybill-print-title"
         >
           <div className={styles.toolbar}>

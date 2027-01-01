@@ -1,10 +1,8 @@
-import { ArrowUpRight, Clock3 } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import type { Dispatcher } from "@/entities/garage";
 import { StatusBadge, type Vehicle } from "@/entities/vehicle";
 import { Avatar, ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
-
-const ROLES = ["Гараж и заявки", "Объекты и выезды", "Экипажи и возвраты"];
+import { panels as styles } from "@/shared/styles";
 
 export function TeamBoard({
   dispatchers,
@@ -21,25 +19,17 @@ export function TeamBoard({
         <h2>Диспетчеры</h2>
       </div>
       <div className={styles.dispatchers}>
-        {dispatchers.map((dispatcher, index) => (
-          <article className={`${styles.panel} ${styles.dispatcher}`} key={dispatcher.initials}>
+        {dispatchers.map((dispatcher) => (
+          <article className={`${styles.panel} ${styles.dispatcher}`} key={dispatcher.name}>
             <div className={styles.dispatcherTop}>
               <Avatar
                 initials={dispatcher.initials}
-                color={dispatcher.color as "violet" | "peach" | "mint"}
+                color={dispatcher.color}
                 size="large"
               />
-              <StatusBadge status="ready" />
             </div>
             <h2>{dispatcher.name}</h2>
             <p>{dispatcher.role}</p>
-            <div className={styles.dispatcherBottom}>
-              <span>
-                <Clock3 size={15} />
-                {dispatcher.time}
-              </span>
-              <b>{ROLES[index]}</b>
-            </div>
           </article>
         ))}
       </div>

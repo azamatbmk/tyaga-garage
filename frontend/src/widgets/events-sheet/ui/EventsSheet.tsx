@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import type { GarageEvent } from "@/entities/garage";
 import { SidePanel, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
+import { overlays as styles } from "@/shared/styles";
 
 export function EventsSheet({
   open,
@@ -13,10 +13,10 @@ export function EventsSheet({
   onClose: () => void;
 }) {
   return (
-    <SidePanel open={open} onClose={onClose}>
+    <SidePanel label="События гаража" open={open} onClose={onClose}>
       <header className={styles.header}>
         <div className={styles.kicker}>
-          <span className={styles.eyebrow}>12 СЕНТЯБРЯ</span>
+          <span className={styles.eyebrow}>ЖУРНАЛ СОБЫТИЙ</span>
           <button className={ui.iconButton} aria-label="Закрыть события" onClick={onClose}>
             <X size={20} />
           </button>

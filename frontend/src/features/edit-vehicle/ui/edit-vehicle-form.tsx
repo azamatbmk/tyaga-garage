@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import type { Branch, Driver } from "@/entities/garage";
 import type { Vehicle } from "@/entities/vehicle";
 import { SelectField, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
+import { overlays as styles } from "@/shared/styles";
 import { useEditVehicle } from "../model/use-edit-vehicle";
 
 export function EditVehicleForm({
@@ -33,9 +33,8 @@ export function EditVehicleForm({
       plate,
       branchId,
       inspectionExpiresAt,
-      licenseExpiresAt,
-      medicalExamExpiresAt,
-      snils,
+      expectedDriverId: driver.id,
+      ...(driver.id === "d-unassigned" ? {} : { licenseExpiresAt, medicalExamExpiresAt, snils }),
     });
   }
 
@@ -58,7 +57,7 @@ export function EditVehicleForm({
       </label>
       {canChangeBranch && branches.length > 1 && (
         <SelectField
-          label="Филиал"
+          label="Подразделение"
           value={branchId}
           onChange={setBranchId}
           options={branches.map((item) => ({ value: item.id, label: item.name }))}
@@ -69,45 +68,50 @@ export function EditVehicleForm({
         <input
           required
           type="date"
+          readOnly={Boolean(vehicle.inspectionId)}
           value={inspectionExpiresAt}
           onChange={(event) => setInspectionExpiresAt(event.target.value)}
         />
       </label>
-      <label className={ui.formField}>
-        Права до
-        <input
-          required
-          type="date"
-          value={licenseExpiresAt}
-          onChange={(event) => setLicenseExpiresAt(event.target.value)}
-        />
-      </label>
-      <label className={ui.formField}>
-        Медосмотр до
-        <input
-          required
-          type="date"
-          value={medicalExamExpiresAt}
-          onChange={(event) => setMedicalExamExpiresAt(event.target.value)}
-        />
-      </label>
-      <label className={ui.formField}>
-        СНИЛС
-        <input
-          required
-          minLength={11}
-          maxLength={20}
-          value={snils}
-          placeholder="000-000-000 00"
-          onChange={(event) => setSnils(event.target.value)}
-        />
-      </label>
-      <p className={ui.muted}>
-        Сроки прав, медосмотр и СНИЛС общие для {driver.fullName}.
-        {canChangeBranch && branches.length > 1
-          ? " Филиал меняется, пока техника свободна от заявок."
-          : ""}
-      </p>
+      {driver.id !== "d-unassigned" && (
+        <>
+          <label className={ui.formField}>
+            Права до
+            <input
+              required
+              type="date"
+              value={licenseExpiresAt}
+              onChange={(event) => setLicenseExpiresAt(event.target.value)}
+            />
+          </label>
+          <label className={ui.formField}>
+            Медосмотр до
+            <input
+              required
+              type="date"
+              value={medicalExamExpiresAt}
+              onChange={(event) => setMedicalExamExpiresAt(event.target.value)}
+            />
+          </label>
+          <label className={ui.formField}>
+            СНИЛС
+            <input
+              required
+              minLength={11}
+              maxLength={20}
+              value={snils}
+              placeholder="000-000-000 00"
+              onChange={(event) => setSnils(event.target.value)}
+            />
+          </label>
+          <p className={ui.muted}>
+            Сроки прав, медосмотр и СНИЛС общие для {driver.fullName}.
+            {canChangeBranch && branches.length > 1
+              ? " Филиал меняется, пока техника свободна от заявок."
+              : ""}
+          </p>
+        </>
+      )}
       <button className={`${ui.primaryButton} ${ui.wide}`} type="submit" disabled={saving}>
         {saving ? "Сохраняем…" : "Сохранить карточку"}
       </button>

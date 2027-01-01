@@ -14,7 +14,7 @@ export function filterSnapshotByBranch(
   const waybills = snapshot.waybills.filter((item) => item.branchId === branchId);
   const jobs = snapshot.jobs.filter((item) => fleetIds.has(item.vehicle));
   const fuelings = snapshot.fuelings.filter((item) => fleetIds.has(item.vehicleId));
-  const timesheet = snapshot.timesheet.filter((item) => driverIds.has(item.driverId));
+  const timesheet = snapshot.timesheet.filter((item) => item.branchId === branchId);
   const drivers = snapshot.drivers.filter((item) => driverIds.has(item.id));
   const staff = snapshot.staff.filter((item) => item.branchId === branchId);
   const events = snapshot.events.filter((item) => item.branchId === branchId);

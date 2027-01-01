@@ -2,7 +2,7 @@ import { Bell, CalendarDays, ChevronRight, Menu } from "lucide-react";
 import type { ReactNode } from "react";
 import { DISPATCHER_NAV, type WorkspaceSection } from "@/shared/config";
 import { Avatar } from "@/shared/ui";
-import styles from "@/shared/styles/layout.module.css";
+import { layout as styles } from "@/shared/styles";
 
 function formatDay(iso: string) {
   const [year, month, day] = iso.split("-").map(Number);

@@ -17,7 +17,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const MESSAGE_KINDS = ['городское', 'пригородное', 'междугородное'] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
-export const TIMESHEET_TYPES = ['overtime', 'weekend'] as const;
+export const TIMESHEET_TYPES = ['regular', 'overtime', 'weekend'] as const;
 export type TimesheetType = (typeof TIMESHEET_TYPES)[number];
 
 export const FUEL_SOURCES = ['cheque', 'program'] as const;
@@ -101,6 +101,8 @@ export type Vehicle = {
   capacity: string;
   /** Техосмотр действует по эту дату включительно, YYYY-MM-DD */
   inspectionExpiresAt: string;
+  inspectionId?: string;
+  mileage?: number;
 };
 
 export type Job = {
@@ -183,6 +185,9 @@ export type TimesheetEntry = {
   id: string;
   driverId: string;
   month: string;
+  workDate?: string;
+  branchId?: string;
+  driverName?: string;
   requestId?: number;
   hours: number;
   type: TimesheetType;
@@ -210,8 +215,7 @@ export type Dispatcher = {
   name: string;
   initials: string;
   role: string;
-  time: string;
-  color: string;
+  color: 'violet' | 'peach' | 'mint';
 };
 
 export type GarageSnapshot = {

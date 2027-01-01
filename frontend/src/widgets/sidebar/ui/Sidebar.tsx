@@ -17,7 +17,7 @@ import type { DemoPersona, WorkspaceSection } from "@/shared/config";
 import { ROLE_LABEL } from "@/shared/config";
 import { cx } from "@/shared/lib";
 import { Avatar } from "@/shared/ui";
-import styles from "@/shared/styles/layout.module.css";
+import { layout as styles } from "@/shared/styles";
 
 const ICONS: Partial<Record<WorkspaceSection, typeof LayoutDashboard>> = {
   dispatch: LayoutDashboard,
@@ -62,7 +62,7 @@ export function Sidebar({
   return (
     <aside className={cx(styles.sidebar, open && styles.sidebarOpen)}>
       <div className={styles.brandHeader}>
-        <button className={styles.brand} onClick={() => onNavigate(nav[0].id)} aria-label="ТЯГА — диспетчерская">
+        <button className={styles.brand} onClick={() => onNavigate(nav[0]?.id ?? view)} aria-label="ТЯГА — диспетчерская">
           <span className={styles.brandMark}>
             <ArrowUpRight strokeWidth={3} size={28} />
           </span>
@@ -122,9 +122,9 @@ export function Sidebar({
           <div className={styles.shiftAvatars}>
             {dispatchers.map((dispatcher) => (
               <Avatar
-                key={dispatcher.initials}
+                key={dispatcher.name}
                 initials={dispatcher.initials}
-                color={dispatcher.color as "violet" | "peach" | "mint"}
+                color={dispatcher.color}
               />
             ))}
             {dispatchers.length > 0 && (

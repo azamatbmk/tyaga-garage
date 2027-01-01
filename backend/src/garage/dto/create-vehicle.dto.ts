@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
@@ -18,20 +17,20 @@ export class CreateVehicleDto {
   @IsString()
   @MinLength(1)
   @MaxLength(80)
-  name: string;
+  declare name: string;
 
   @IsString()
   @IsIn(CATEGORIES)
-  category: string;
+  declare category: string;
 
   @IsString()
   @MinLength(3)
   @MaxLength(40)
-  plate: string;
+  declare plate: string;
 
   @IsString()
   @MinLength(1)
-  branchId: string;
+  declare branchId: string;
 
   @IsOptional()
   @IsString()
@@ -50,14 +49,12 @@ export class CreateVehicleDto {
   driverName?: string;
 
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(100)
   fuel?: number;
 
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(999_999)
@@ -65,7 +62,7 @@ export class CreateVehicleDto {
 
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  inspectionExpiresAt: string;
+  declare inspectionExpiresAt: string;
 
   @IsOptional()
   @IsString()

@@ -1,20 +1,6 @@
-export type Status = "working" | "ready" | "reserved" | "service";
+import type { Status, Vehicle } from "@/shared/api";
 
-export type Vehicle = {
-  id: string;
-  name: string;
-  category: string;
-  plate: string;
-  driver: string;
-  initials: string;
-  driverId: string;
-  branchId: string;
-  status: Status;
-  fuel: number;
-  hours: number;
-  capacity: string;
-  inspectionExpiresAt: string;
-};
+export type { Status, Vehicle };
 
 export const STATUS: Record<Status, { label: string; short: string }> = {
   working: { label: "На объекте", short: "Работает" },
@@ -23,7 +9,7 @@ export const STATUS: Record<Status, { label: string; short: string }> = {
   service: { label: "На обслуживании", short: "Сервис" },
 };
 
-/** Справочник типов для заявок, если в парке ещё нет техники */
+/** Заявку можно поставить в очередь, даже если свободных машин пока нет. */
 export const REQUEST_CATEGORIES = [
   "Экскаватор-погрузчик",
   "Экскаватор",
@@ -37,8 +23,8 @@ export const REQUEST_CATEGORIES = [
 ] as const;
 
 export function vehicleCategories(fleet: Vehicle[]) {
-  const fromFleet = [...new Set(fleet.map((vehicle) => vehicle.category))];
-  return fromFleet.length ? fromFleet : [...REQUEST_CATEGORIES];
+  const available = new Set(fleet.map((vehicle) => vehicle.category));
+  return [...REQUEST_CATEGORIES].sort((a, b) => Number(available.has(b)) - Number(available.has(a)));
 }
 
 export function countByStatus(fleet: Vehicle[]) {

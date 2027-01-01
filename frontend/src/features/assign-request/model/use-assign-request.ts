@@ -15,7 +15,7 @@ export function useAssignRequest() {
 
   function start(next: RequestItem, preferred?: string) {
     if (!snapshot) return;
-    const candidates = [preferred, next.preferredVehicleId].filter(Boolean) as string[];
+    const candidates = [preferred, next.preferredVehicleId].filter((id) => id !== undefined);
     const preferredReady = candidates.find((id) =>
       snapshot.fleet.some(
         (vehicle) =>

@@ -1,0 +1,21 @@
+.board {
+  padding: clamp(16px, 3vw, 26px);
+  margin-bottom: 24px;
+}
+
+.board input[type="file"] {
+  padding: 6px;
+  min-width: 0;
+  height: auto;
+  font-size: 0.875rem;
+}
+
+.board input::file-selector-button {
+  background: #e4f2cc;
+  color: #3a5622;
+  padding: 8px 12px;
+  margin-right: 10px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}

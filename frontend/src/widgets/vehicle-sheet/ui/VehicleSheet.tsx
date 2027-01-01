@@ -11,8 +11,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  documentStatus,
-  formatDocumentDate,
+  documentSummary,
   type Driver,
   type Job,
 } from "@/entities/garage";
@@ -20,15 +19,15 @@ import type { RequestItem } from "@/entities/request";
 import { StatusBadge, VehicleIcon, type Vehicle } from "@/entities/vehicle";
 import { formatTime } from "@/shared/lib";
 import { Avatar, Progress, SelectField, SidePanel, ui } from "@/shared/ui";
-import styles from "@/shared/styles/overlays.module.css";
-import panelStyles from "@/shared/styles/panels.module.css";
+import { overlays as styles } from "@/shared/styles";
+import { panels as panelStyles } from "@/shared/styles";
 
 export function VehicleSheet({
   vehicle,
   jobs,
   pending,
   drivers,
-  today,
+  today = "",
   editor,
   onClose,
   onAssign,
@@ -55,16 +54,8 @@ export function VehicleSheet({
   const vehicleJobs = jobs.filter((job) => job.vehicle === vehicle?.id);
   const driver = drivers?.find((item) => item.id === vehicle?.driverId);
 
-  function daysUntil(iso: string) {
-    if (!today) return 0;
-    const start = Date.parse(`${today}T00:00:00Z`);
-    const end = Date.parse(`${iso}T00:00:00Z`);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
-    return Math.round((end - start) / 86_400_000);
-  }
-
   return (
-    <SidePanel open={!!vehicle} onClose={onClose}>
+    <SidePanel label="Карточка техники" open={!!vehicle} onClose={onClose}>
       {vehicle && (
         <>
           <header className={styles.header}>
@@ -130,30 +121,13 @@ export function VehicleSheet({
               </div>
             )}
             <h3>Документы</h3>
-            {driver && (
+            {driver && driver.id !== "d-unassigned" && (
               <>
-                <p>
-                  Права до {formatDocumentDate(driver.licenseExpiresAt)}
-                  {today && daysUntil(driver.licenseExpiresAt) <= 30
-                    ? ` · ${documentStatus(daysUntil(driver.licenseExpiresAt))}`
-                    : ""}
-                </p>
-                <p>
-                  Медосмотр до {formatDocumentDate(driver.medicalExamExpiresAt)}
-                  {today && daysUntil(driver.medicalExamExpiresAt) <= 30
-                    ? ` · ${documentStatus(daysUntil(driver.medicalExamExpiresAt))}`
-                    : ""}
-                </p>
+                <p>Права {documentSummary(driver.licenseExpiresAt, today)}</p>
+                <p>Медосмотр {documentSummary(driver.medicalExamExpiresAt, today)}</p>
               </>
             )}
-            {vehicle.inspectionExpiresAt && (
-              <p>
-                Техосмотр до {formatDocumentDate(vehicle.inspectionExpiresAt)}
-                {today && daysUntil(vehicle.inspectionExpiresAt) <= 30
-                  ? ` · ${documentStatus(daysUntil(vehicle.inspectionExpiresAt))}`
-                  : ""}
-              </p>
-            )}
+            <p>Техосмотр {documentSummary(vehicle.inspectionExpiresAt, today)}</p>
             {editor}
             <h3>Задачи</h3>
             {vehicleJobs.map((job) => (
@@ -180,7 +154,7 @@ export function VehicleSheet({
             )}
             {vehicle.status === "ready" &&
               pending
-                .filter((request) => request.category === vehicle.category)
+                .filter((request) => request.branchId === vehicle.branchId && request.category === vehicle.category)
                 .map((request) => (
                   <button
                     key={request.id}

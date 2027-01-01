@@ -6,7 +6,7 @@ import {
   type DocumentAlert,
 } from "@/entities/garage";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 export function DocumentsBoard({
   alerts,
@@ -21,7 +21,7 @@ export function DocumentsBoard({
     <>
       <div className={styles.requestsToolbar}>
         <span className={ui.muted}>
-          Просрочено и то, что истекает в ближайшие {DOCUMENT_HORIZON_DAYS} дней
+          Без срока, просроченные и истекающие в ближайшие {DOCUMENT_HORIZON_DAYS} дней
         </span>
       </div>
       {alerts.length === 0 ? (

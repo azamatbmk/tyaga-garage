@@ -1,46 +1,43 @@
 import { Table2 } from "lucide-react";
-import type { Driver, TimesheetEntry } from "@/entities/garage";
+import { useState } from "react";
+import type { GarageSnapshot } from "@/entities/garage";
+import { CreateTimesheet, TIMESHEET_LABELS } from "@/features/create-timesheet";
 import { ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
-const TYPE_LABEL = {
-  overtime: "Сверхурочные",
-  weekend: "Выходной",
-} as const;
-
-function monthTitle(iso: string) {
-  const [year, month] = iso.split("-").map(Number);
-  if (!year || !month) return "текущий месяц";
-  return new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(
-    new Date(year, month - 1, 1),
-  );
-}
-
-export function TimesheetBoard({
-  entries,
-  drivers,
-  month,
-}: {
-  entries: TimesheetEntry[];
-  drivers: Driver[];
-  month: string;
-}) {
+export function TimesheetBoard({ view }: { view: GarageSnapshot }) {
+  const [month, setMonth] = useState(view.date.slice(0, 7));
+  const entries = view.timesheet.filter((entry) => entry.month === month);
+  const total = entries.reduce((sum, entry) => sum + Math.round(entry.hours * 100), 0) / 100;
   return (
     <>
       <div className={styles.requestsToolbar}>
-        <span className={ui.muted}>Табель ГУП · {monthTitle(month)}</span>
+        <label className={ui.formField}>
+          Месяц
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => {
+              if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) setMonth(e.target.value);
+            }}
+          />
+        </label>
+        <span className={ui.muted}>Итого за месяц · {total.toLocaleString("ru-RU")} ч</span>
+        <CreateTimesheet view={view} month={month} onMonth={setMonth} />
       </div>
       {entries.length === 0 ? (
         <div className={`${styles.panel} ${ui.empty}`}>
           <Table2 size={36} />
           <h3>Записей в табеле нет</h3>
-          <p>Сверхурочные и выходные вносятся диспетчером и уходят в табель ГУП.</p>
+          <p>Добавьте рабочие часы, сверхурочные или выходные за выбранный месяц.</p>
         </div>
       ) : (
         <div className={styles.simpleTableWrap}>
           <table className={styles.simpleTable}>
             <thead>
               <tr>
+                <th>Дата</th>
+                {view.branches.length > 1 && <th>Подразделение</th>}
                 <th>Водитель</th>
                 <th>Тип</th>
                 <th>Часы</th>
@@ -50,11 +47,15 @@ export function TimesheetBoard({
             </thead>
             <tbody>
               {entries.map((entry) => {
-                const driver = drivers.find((item) => item.id === entry.driverId);
+                const driver = view.drivers.find((item) => item.id === entry.driverId);
                 return (
                   <tr key={entry.id}>
-                    <td>{driver?.fullName ?? entry.driverId}</td>
-                    <td>{TYPE_LABEL[entry.type]}</td>
+                    <td>{entry.workDate?.split("-").reverse().join(".") ?? entry.month}</td>
+                    {view.branches.length > 1 && (
+                      <td>{view.branches.find((b) => b.id === entry.branchId)?.name ?? "—"}</td>
+                    )}
+                    <td>{entry.driverName ?? driver?.fullName ?? entry.driverId}</td>
+                    <td>{TIMESHEET_LABELS[entry.type]}</td>
                     <td className={ui.mono}>{entry.hours}</td>
                     <td className={ui.mono}>{entry.requestId ? `№ ${entry.requestId}` : "—"}</td>
                     <td>{entry.note}</td>

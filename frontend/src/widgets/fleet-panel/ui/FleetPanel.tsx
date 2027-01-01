@@ -1,9 +1,9 @@
 import { Search } from "lucide-react";
 import type { Job } from "@/entities/garage";
 import type { RequestItem } from "@/entities/request";
-import { buildVehicleAssignments, FleetTable, type Status, type Vehicle } from "@/entities/vehicle";
+import { buildVehicleAssignments, countByStatus, FleetTable, type Status, type Vehicle } from "@/entities/vehicle";
 import { Tabs, ui } from "@/shared/ui";
-import styles from "@/shared/styles/panels.module.css";
+import { panels as styles } from "@/shared/styles";
 
 export function FleetPanel({
   fleet,
@@ -24,32 +24,22 @@ export function FleetPanel({
   onQuery: (value: string) => void;
   onSelect: (id: string) => void;
 }) {
-  const counts = {
-    all: fleet.length,
-    working: fleet.filter((item) => item.status === "working").length,
-    ready: fleet.filter((item) => item.status === "ready").length,
-    reserved: fleet.filter((item) => item.status === "reserved").length,
-    service: fleet.filter((item) => item.status === "service").length,
-  };
-  const filtered = fleet.filter(
-    (vehicle) =>
-      (filter === "all" || vehicle.status === filter) &&
-      `${vehicle.name} ${vehicle.driver} ${vehicle.plate} ${vehicle.category}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
-  const assignments = buildVehicleAssignments(
-    filtered.map((item) => item.id),
-    jobs,
-    requests,
-  );
+  const counts = { all: fleet.length, ...countByStatus(fleet) };
+  const assignments = buildVehicleAssignments(fleet.map((item) => item.id), jobs, requests);
+  const search = query.trim().toLowerCase();
+  const filtered = fleet.filter((vehicle) => {
+    if (filter !== "all" && vehicle.status !== filter) return false;
+    const job = assignments[vehicle.id];
+    return [vehicle.name, vehicle.driver, vehicle.plate, vehicle.category, job?.title, job?.location]
+      .join(" ").toLowerCase().includes(search);
+  });
 
   return (
     <section className={styles.panel}>
       <div className={styles.toolbar}>
         <Tabs
           value={filter}
-          onChange={(value) => onFilter(value as "all" | Status)}
+          onChange={onFilter}
           tabs={[
             { value: "all", label: "Вся техника", count: counts.all },
             { value: "working", label: "В работе", count: counts.working },

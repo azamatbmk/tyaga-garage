@@ -1,13 +1,14 @@
-import { IsOptional, IsString, MinLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateStaffDto {
   @IsString()
   @MinLength(2)
-  name: string;
+  @MaxLength(256)
+  declare name: string;
 
   @IsString()
   @MinLength(1)
-  role: string;
+  declare role: string;
 
   @IsOptional()
   @IsString()
@@ -15,5 +16,6 @@ export class CreateStaffDto {
 
   @IsString()
   @MinLength(8)
-  password: string;
+  @MaxLength(256)
+  declare password: string;
 }

@@ -18,6 +18,7 @@ import type { Job } from "@/entities/garage";
 import { RequestCard, type RequestItem } from "@/entities/request";
 import {
   buildVehicleAssignments,
+  countByStatus,
   FleetTable,
   STATUS,
   VehicleIcon,
@@ -64,12 +65,9 @@ export function DispatchBoard({
   onAssign: (request: RequestItem, preferred?: string) => void;
   onOpenEvents: () => void;
 }) {
-  const counts = {
-    working: fleet.filter((item) => item.status === "working").length,
-    ready: fleet.filter((item) => item.status === "ready").length,
-    reserved: fleet.filter((item) => item.status === "reserved").length,
-    service: fleet.filter((item) => item.status === "service").length,
-  };
+  const counts = countByStatus(fleet);
+  const [hours = 0, minutes = 0] = now.split(":").map(Number);
+  const nowLeft = `${((hours + minutes / 60) / DAY_HOURS) * 100}%`;
   const pending = requests.filter((item) => !item.assigned);
   const operable = fleet.length - counts.service;
   const load = operable === 0 ? 0 : Math.round((counts.working / operable) * 100);
@@ -207,7 +205,7 @@ export function DispatchBoard({
                       {HOURS.map((hour) => (
                         <span key={hour}>{formatTime(hour)}</span>
                       ))}
-                      <span className={styles.nowTag}>{now}</span>
+                      <span className={styles.nowTag} style={{ left: nowLeft }}>{now}</span>
                     </div>
                   </div>
                   {visibleFleet.map((vehicle) => (
@@ -230,7 +228,7 @@ export function DispatchBoard({
                         />
                       </button>
                       <div className={styles.track}>
-                        <div className={styles.nowLine} />
+                        <div className={styles.nowLine} style={{ left: nowLeft }} />
                         {jobs
                           .filter((job) => job.vehicle === vehicle.id)
                           .map((job) => (
@@ -263,7 +261,9 @@ export function DispatchBoard({
                           <button
                             className={styles.freeTrack}
                             onClick={() => {
-                              const request = pending.find((item) => item.category === vehicle.category);
+                              const request = pending.find((item) =>
+                                item.branchId === vehicle.branchId && item.category === vehicle.category,
+                              );
                               if (request) onAssign(request, vehicle.id);
                               else onSelect(vehicle.id);
                             }}

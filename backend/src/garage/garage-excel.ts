@@ -246,7 +246,7 @@ export async function buildGarageExcel(snapshot: GarageSnapshot): Promise<Buffer
         dispatcher.name,
         dispatcher.role,
         '—',
-        'На месте',
+        '—',
       ]),
       ...snapshot.fleet.map((vehicle) => [
         'Машинист',

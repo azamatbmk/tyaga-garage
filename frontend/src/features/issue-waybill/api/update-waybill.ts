@@ -1,12 +1,14 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 import type { WaybillWriteBody } from "./create-waybill";
 
 export function updateWaybill(
   id: string,
-  body: Omit<WaybillWriteBody, "requestId">,
+  body: Omit<WaybillWriteBody, "requestId"> & {
+    expectedOdometerStart: number;
+    expectedOdometerEnd: number | null;
+  },
 ) {
-  return apiRequest<GarageSnapshot>(`/api/waybills/${id}`, {
+  return garageRequest(`/api/waybills/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(body),
   });

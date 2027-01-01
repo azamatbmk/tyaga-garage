@@ -11,27 +11,27 @@ export class CreateRequestDto {
   @IsString()
   @MinLength(1)
   @MaxLength(80)
-  title: string;
+  declare title: string;
 
   @IsString()
   @MinLength(1)
   @MaxLength(120)
-  location: string;
+  declare location: string;
 
   @IsString()
   @MinLength(1)
-  category: string;
+  declare category: string;
 
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
-  start: string;
+  declare start: string;
 
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
-  end: string;
+  declare end: string;
 
   @IsBoolean()
-  urgent: boolean;
+  declare urgent: boolean;
 
   /** Обязателен для диспетчера ГУП: в какой филиал класть заявку */
   @IsOptional()

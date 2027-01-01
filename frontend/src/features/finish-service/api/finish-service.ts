@@ -1,8 +1,7 @@
-import type { GarageSnapshot } from "@/entities/garage";
-import { apiRequest } from "@/shared/api";
+import { garageRequest } from "@/shared/api";
 
 export function finishService(vehicleId: string) {
-  return apiRequest<GarageSnapshot>(`/api/fleet/${vehicleId}/finish-service`, {
+  return garageRequest(`/api/fleet/${encodeURIComponent(vehicleId)}/finish-service`, {
     method: "POST",
   });
 }

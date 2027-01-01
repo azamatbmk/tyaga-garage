@@ -6,6 +6,8 @@ import { expiringDocuments, filterSnapshotByBranch, useGarage } from "@/entities
 import { pendingRequests } from "@/entities/request";
 import { countByStatus, type Status } from "@/entities/vehicle";
 import { AddVehicleDialog, useAddVehicle } from "@/features/add-vehicle";
+import { MileageForm } from "@/features/correct-mileage";
+import { InspectionDownload } from "@/features/inspection";
 import { EditVehicleForm } from "@/features/edit-vehicle";
 import { useAssignDriver } from "@/features/assign-driver";
 import { AssignRequestDialog, useAssignRequest } from "@/features/assign-request";
@@ -16,7 +18,8 @@ import { useStartService } from "@/features/start-service";
 import { useIssueWaybill, WaybillFormDialog } from "@/features/issue-waybill";
 import { PrintWaybillDialog, usePrintWaybill } from "@/features/print-waybill";
 import { ChangePasswordButton, StaffBoard } from "@/features/manage-staff";
-import { LogoutButton, useRole } from "@/features/switch-role";
+import { LogoutButton } from "@/features/switch-role";
+import { useRole } from "@/entities/session";
 import {
   DISPATCHER_NAV,
   FLEET_TABS,
@@ -45,12 +48,13 @@ import { TimesheetBoard } from "@/widgets/timesheet-board";
 import { VehicleSheet } from "@/widgets/vehicle-sheet";
 import { TuSummaryBoard } from "@/widgets/tu-summary";
 import { WaybillsBoard } from "@/widgets/waybills-board";
-import styles from "@/shared/styles/layout.module.css";
+import { layout as styles } from "@/shared/styles";
 
 export function GaragePage() {
   const { snapshot, error } = useGarage();
   const { persona } = useRole();
   const isTu = isTransportUnitRole(persona.role);
+  const canSeeFuel = persona.role === "transport_chief" || persona.role === "senior_dispatcher";
   const assign = useAssignRequest();
   const create = useCreateRequest();
   const addVehicle = useAddVehicle();
@@ -74,20 +78,11 @@ export function GaragePage() {
 
   const nav = isTu ? GUP_DISPATCHER_NAV : DISPATCHER_NAV;
   const activeSection =
-    section === "waybills" || section === "timesheet" || section === "fuel"
-      ? "fleet"
-      : !isTu && (section === "branches" || section === "summary")
-        ? "dispatch"
-        : section;
+    !isTu && (section === "branches" || section === "summary") ? "dispatch" : section;
 
   function navigate(next: WorkspaceSection) {
-    if (next === "waybills" || next === "timesheet" || next === "fuel") {
-      setSection("fleet");
-      setFleetTab(next);
-    } else {
-      setSection(next);
-      if (next === "fleet") setFleetTab("units");
-    }
+    setSection(next);
+    if (next === "fleet") setFleetTab("units");
     setQuery("");
     setFleetFilter("all");
     setMenuOpen(false);
@@ -117,9 +112,7 @@ export function GaragePage() {
     return <div className={styles.boot}>Загружаем данные…</div>;
   }
 
-  const view = persona.branchId
-    ? filterSnapshotByBranch(snapshot, persona.branchId)
-    : snapshot;
+  const view = persona.branchId ? filterSnapshotByBranch(snapshot, persona.branchId) : snapshot;
   const pending = pendingRequests(view.requests);
   const issuedRequestIds = new Set(
     view.waybills.flatMap((item) => (item.requestId != null ? [item.requestId] : [])),
@@ -131,15 +124,20 @@ export function GaragePage() {
   const serviceCount = countByStatus(view.fleet).service;
   const activeVehicle = view.fleet.find((vehicle) => vehicle.id === selected) ?? null;
   const sectionLabel = nav.find((item) => item.id === activeSection)?.label ?? "Диспетчерская";
-  const pageCopy =
-    activeSection === "fleet" ? FLEET_TAB_COPY[fleetTab] : PAGE_COPY[activeSection];
+  const pageCopy = activeSection === "fleet" ? FLEET_TAB_COPY[fleetTab] : PAGE_COPY[activeSection];
   const scopeLabel = isTu
     ? `${TRANSPORT_UNIT_SHORT} / ${ROLE_LABEL[persona.role].toUpperCase()}`
     : view.branch.name.toUpperCase();
 
   return (
     <div className={styles.root}>
-      {menuOpen && <button className={styles.backdrop} aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />}
+      {menuOpen && (
+        <button
+          className={styles.backdrop}
+          aria-label="Закрыть меню"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
       <Sidebar
         view={activeSection}
         nav={nav}
@@ -185,7 +183,11 @@ export function GaragePage() {
             <div className={styles.pageActions}>
               <ExportGarageButton />
               {activeSection === "fleet" && fleetTab === "waybills" ? (
-                <button type="button" className={ui.primaryButton} onClick={() => waybillForm.startCreate()}>
+                <button
+                  type="button"
+                  className={ui.primaryButton}
+                  onClick={() => waybillForm.startCreate()}
+                >
                   <Plus size={19} />
                   Выдать путевой
                 </button>
@@ -252,8 +254,11 @@ export function GaragePage() {
               <div className={styles.fleetTabs}>
                 <Tabs
                   value={fleetTab}
-                  onChange={(value) => setFleetTab(value as FleetTab)}
-                  tabs={FLEET_TABS.map((tab) => ({ value: tab.id, label: tab.label }))}
+                  onChange={setFleetTab}
+                  tabs={FLEET_TABS.filter((tab) => tab.id !== "fuel" || canSeeFuel).map((tab) => ({
+                    value: tab.id,
+                    label: tab.label,
+                  }))}
                 />
               </div>
               {fleetTab === "units" && (
@@ -277,22 +282,14 @@ export function GaragePage() {
                   onEdit={waybillForm.startEdit}
                 />
               )}
-              {fleetTab === "timesheet" && (
-                <TimesheetBoard
-                  entries={view.timesheet}
-                  drivers={view.drivers}
-                  month={snapshot.date}
-                />
+              {fleetTab === "timesheet" && <TimesheetBoard view={view} />}
+              {canSeeFuel && fleetTab === "fuel" && (
+                <FuelBoard fuelings={view.fuelings} fleet={view.fleet} />
               )}
-              {fleetTab === "fuel" && <FuelBoard fuelings={view.fuelings} fleet={view.fleet} />}
             </>
           )}
           {activeSection === "documents" && (
-            <DocumentsBoard
-              alerts={documentAlerts}
-              showBranch={isTu}
-              onSelect={setSelected}
-            />
+            <DocumentsBoard alerts={documentAlerts} showBranch={isTu} onSelect={setSelected} />
           )}
           {activeSection === "requests" && (
             <RequestsBoard
@@ -301,7 +298,9 @@ export function GaragePage() {
               onFilter={setRequestFilter}
               issuedRequestIds={issuedRequestIds}
               onIssue={(request) => waybillForm.startCreate(request.id)}
-              onOpen={(request) => (request.assigned ? setSelected(request.assigned) : startAssign(request))}
+              onOpen={(request) =>
+                request.assigned ? setSelected(request.assigned) : startAssign(request)
+              }
             />
           )}
           {activeSection === "team" && (
@@ -314,7 +313,9 @@ export function GaragePage() {
               <TeamBoard dispatchers={view.dispatchers} fleet={view.fleet} onSelect={setSelected} />
             </>
           )}
-          {activeSection === "service" && <ServiceBoard fleet={view.fleet} onSelect={setSelected} />}
+          {activeSection === "service" && (
+            <ServiceBoard fleet={view.fleet} onSelect={setSelected} />
+          )}
 
           <footer className={styles.footer}>
             <span>ТЯГА / Техника в движении.</span>
@@ -331,16 +332,32 @@ export function GaragePage() {
         today={snapshot.date}
         editor={
           activeVehicle ? (
-            <EditVehicleForm
-              key={`${activeVehicle.id}:${activeVehicle.driverId}`}
-              vehicle={activeVehicle}
-              driver={view.drivers.find((item) => item.id === activeVehicle.driverId) ?? null}
-              branches={view.branches}
-              canChangeBranch={
-                activeVehicle.status === "ready" &&
-                !view.requests.some((item) => item.assigned === activeVehicle.id)
-              }
-            />
+            <>
+              <InspectionDownload vehicle={activeVehicle} />
+              {persona.role === "senior_dispatcher" ? (
+                <MileageForm
+                  key={activeVehicle.id + ":" + activeVehicle.mileage}
+                  vehicle={activeVehicle}
+                />
+              ) : (
+                <p>
+                  Пробег ·{" "}
+                  {activeVehicle.mileage == null
+                    ? "—"
+                    : activeVehicle.mileage.toLocaleString("ru-RU") + " км"}
+                </p>
+              )}
+              <EditVehicleForm
+                key={`${activeVehicle.id}:${activeVehicle.driverId}`}
+                vehicle={activeVehicle}
+                driver={view.drivers.find((item) => item.id === activeVehicle.driverId) ?? null}
+                branches={view.branches}
+                canChangeBranch={
+                  activeVehicle.status === "ready" &&
+                  !view.requests.some((item) => item.assigned === activeVehicle.id)
+                }
+              />
+            </>
           ) : null
         }
         onClose={() => setSelected(null)}
@@ -365,22 +382,7 @@ export function GaragePage() {
           }}
         />
       )}
-      <CreateRequestDialog
-        open={create.open}
-        categories={create.categories}
-        category={create.category}
-        priority={create.priority}
-        branches={create.branches}
-        branchId={create.branchId}
-        fleet={create.fleet}
-        preferredVehicleId={create.preferredVehicleId}
-        onBranchId={create.setBranchId}
-        onCategory={create.setCategory}
-        onPriority={create.setPriority}
-        onPreferredVehicleId={create.setPreferredVehicleId}
-        onClose={create.close}
-        onSubmit={create.submit}
-      />
+      <CreateRequestDialog create={create} />
       {addVehicle.open && (
         <AddVehicleDialog
           key="add-vehicle"
@@ -403,6 +405,7 @@ export function GaragePage() {
         <WaybillFormDialog
           key={waybillForm.editing?.id ?? `create-waybill-${waybillForm.requestId ?? "list"}`}
           open={waybillForm.open}
+          pending={waybillForm.pending}
           mode={waybillForm.mode}
           requests={waybillRequests}
           fleet={view.fleet}

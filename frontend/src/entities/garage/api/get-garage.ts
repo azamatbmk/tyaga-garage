@@ -1,6 +1,5 @@
-import { apiRequest } from "@/shared/api";
-import type { GarageSnapshot } from "../model/types";
+import { garageRequest } from "@/shared/api";
 
 export function getGarage() {
-  return apiRequest<GarageSnapshot>("/api/garage");
+  return garageRequest("/api/garage");
 }

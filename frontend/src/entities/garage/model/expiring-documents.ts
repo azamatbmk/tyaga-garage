@@ -11,28 +11,32 @@ export type DocumentAlert = {
   detail: string;
   branchName: string;
   expiresAt: string;
-  days: number;
+  days: number | null;
 };
 
 function dayNumber(iso: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return null;
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86_400_000;
-}
-
-function addIsoDays(iso: string, days: number) {
-  const start = dayNumber(iso);
-  if (start == null) return iso;
-  return new Date((start + days) * 86_400_000).toISOString().slice(0, 10);
+  const time = Date.parse(iso + "T00:00:00Z");
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== iso) return null;
+  return time / 86_400_000;
 }
 
 export function formatDocumentDate(iso: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!match) return iso;
-  return `${match[3]}.${match[2]}.${match[1]}`;
+  return dayNumber(iso) === null ? "—" : iso.split("-").reverse().join(".");
 }
 
-export function documentStatus(days: number) {
+export function documentSummary(iso: string, today: string) {
+  const expiry = dayNumber(iso);
+  if (expiry === null) return "· срок не указан";
+  const start = dayNumber(today);
+  const date = "до " + formatDocumentDate(iso);
+  if (start === null || expiry - start > DOCUMENT_HORIZON_DAYS) return date;
+  return date + " · " + documentStatus(expiry - start);
+}
+
+export function documentStatus(days: number | null) {
+  if (days === null) return "срок не указан";
   if (days < 0) return `просрочено на ${-days} дн.`;
   if (days === 0) return "истекает сегодня";
   return `через ${days} дн.`;
@@ -45,72 +49,60 @@ export function expiringDocuments(
   const todayValue = dayNumber(snapshot.date);
   if (todayValue == null) return [];
   const today = todayValue;
-  const limit = addIsoDays(snapshot.date, horizonDays);
   const branchName = new Map(snapshot.branches.map((item) => [item.id, item.name]));
   const drivers = new Map(snapshot.drivers.map((item) => [item.id, item]));
   const seen = new Set<string>();
   const alerts: DocumentAlert[] = [];
 
-  function consider(
-    key: string,
-    alert: Omit<DocumentAlert, "days">,
-    expiresAt: string,
-  ) {
-    if (seen.has(key) || expiresAt > limit) return;
-    const expiry = dayNumber(expiresAt);
-    if (expiry == null) return;
-    seen.add(key);
-    alerts.push({ ...alert, days: expiry - today });
+  function consider(alert: Omit<DocumentAlert, "days">) {
+    if (seen.has(alert.id)) return;
+    const expiry = dayNumber(alert.expiresAt);
+    const days = expiry === null ? null : expiry - today;
+    if (days !== null && days > horizonDays) return;
+    seen.add(alert.id);
+    alerts.push({ ...alert, days });
   }
 
   for (const vehicle of snapshot.fleet) {
     const driver = drivers.get(vehicle.driverId);
     const branch = branchName.get(vehicle.branchId) ?? vehicle.branchId;
-    if (driver) {
-      consider(
-        `license:${driver.id}`,
-        {
-          id: `license:${driver.id}`,
-          vehicleId: vehicle.id,
-          kind: "license",
-          title: "Права",
-          who: driver.fullName,
-          detail: vehicle.plate,
-          branchName: branch,
-          expiresAt: driver.licenseExpiresAt,
-        },
-        driver.licenseExpiresAt,
-      );
-      consider(
-        `medical:${driver.id}`,
-        {
-          id: `medical:${driver.id}`,
-          vehicleId: vehicle.id,
-          kind: "medical",
-          title: "Медосмотр",
-          who: driver.fullName,
-          detail: vehicle.plate,
-          branchName: branch,
-          expiresAt: driver.medicalExamExpiresAt,
-        },
-        driver.medicalExamExpiresAt,
-      );
-    }
-    consider(
-      `inspection:${vehicle.id}`,
-      {
-        id: `inspection:${vehicle.id}`,
+    if (driver && driver.id !== "d-unassigned") {
+      consider({
+        id: `license:${driver.id}`,
         vehicleId: vehicle.id,
-        kind: "inspection",
-        title: "Техосмотр",
-        who: vehicle.name,
+        kind: "license",
+        title: "Права",
+        who: driver.fullName,
         detail: vehicle.plate,
         branchName: branch,
-        expiresAt: vehicle.inspectionExpiresAt,
-      },
-      vehicle.inspectionExpiresAt,
-    );
+        expiresAt: driver.licenseExpiresAt,
+      });
+      consider({
+        id: `medical:${driver.id}`,
+        vehicleId: vehicle.id,
+        kind: "medical",
+        title: "Медосмотр",
+        who: driver.fullName,
+        detail: vehicle.plate,
+        branchName: branch,
+        expiresAt: driver.medicalExamExpiresAt,
+      });
+    }
+    consider({
+      id: `inspection:${vehicle.id}`,
+      vehicleId: vehicle.id,
+      kind: "inspection",
+      title: "Техосмотр",
+      who: vehicle.name,
+      detail: vehicle.plate,
+      branchName: branch,
+      expiresAt: vehicle.inspectionExpiresAt,
+    });
   }
 
-  return alerts.sort((left, right) => left.days - right.days || left.title.localeCompare(right.title, "ru"));
+  return alerts.sort(
+    (left, right) =>
+      (left.days ?? -Infinity) - (right.days ?? -Infinity) ||
+      left.title.localeCompare(right.title, "ru"),
+  );
 }
